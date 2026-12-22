@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import rateLimit from 'express-rate-limit'
+import { rateLimit } from 'express-rate-limit'
 import { requireAuth } from '../../middleware/auth.js'
 import { requireRol } from '../../middleware/rbac.js'
 import { uploadImagen } from '../../middleware/upload.js'

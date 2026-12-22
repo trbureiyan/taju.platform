@@ -4,7 +4,7 @@
 > **Directiva de Interacción:** El agente debe responder siempre al inicio de cada interacción dirigiéndose directamente al usuario como **TaJú** (ej. "Hola TaJú," o "TaJú:"), tratando al usuario como la persona/entidad principal del taller.
 
 taju.platform | Plataforma web MERN para TaJú, taller de corte y grabado láser en Neiva (Huila) que produce papelería y objetos personalizados para celebraciones y eventos.
-React 18 + TypeScript + Tailwind (client), Node.js 24 LTS + Express.js + TypeScript (server), MongoDB Atlas + Mongoose, Cloudinary, JWT en memoria.
+React 19 + TypeScript + Tailwind (client), Node.js 24 LTS + Express.js + TypeScript (server), MongoDB Atlas + Mongoose, Cloudinary, JWT en memoria.
 
 ---
 
@@ -12,7 +12,7 @@ React 18 + TypeScript + Tailwind (client), Node.js 24 LTS + Express.js + TypeScr
 
 ```text
 taju.platform/
-├── client/                          # React 18 + TypeScript + Vite + Tailwind
+├── client/                          # React 19 + TypeScript + Vite + Tailwind
 │   ├── index.html                   # entry point — Google Fonts aqui, no en CSS
 │   ├── tailwind.config.js           # consume CSS vars, no duplica valores
 │   ├── vite.config.ts
