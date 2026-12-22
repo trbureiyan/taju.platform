@@ -8,9 +8,9 @@ Fuente de verdad completa: `AGENTS.md` (convenciones, riesgos, dominio) y `ARCHI
 
 | Capa | Tecnología |
 |---|---|
-| Frontend | React 18, TypeScript, Vite, Tailwind CSS 4 (`@tailwindcss/vite`), React Router 7 |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4 (`@tailwindcss/vite`), React Router 7 |
 | Movimiento | `motion` (springs Material Design 3 Expressive), `lucide-react` (iconos) |
-| Backend | Node.js 24 LTS, TypeScript, Express 4 |
+| Backend | Node.js 24 LTS, TypeScript, Express 5 |
 | Base de datos | MongoDB Atlas, Mongoose ODM |
 | Almacenamiento | Cloudinary (imágenes de referencia de pedido) |
 | Autenticación | JWT en memoria del cliente, sin `localStorage` ni cookies |

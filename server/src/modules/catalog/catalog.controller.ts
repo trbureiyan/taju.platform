@@ -46,7 +46,7 @@ export const listarCategorias = asyncHandler(async (req: Request, res: Response)
  * Si no es admin y la categoría está inactiva, devuelve 404.
  */
 export const obtenerCategoria = asyncHandler(async (req: Request, res: Response) => {
-  const categoria = await catalogService.obtenerCategoria(req.params.id, esAdmin(req))
+  const categoria = await catalogService.obtenerCategoria(req.params.id as string, esAdmin(req))
   res.json(categoria)
 })
 
@@ -72,7 +72,7 @@ export const actualizarCategoria = asyncHandler(async (req: Request, res: Respon
     res.status(400).json({ error: 'Datos inválidos', detalle: z.flattenError(parsed.error) })
     return
   }
-  const categoria = await catalogService.actualizarCategoria(req.params.id, parsed.data)
+  const categoria = await catalogService.actualizarCategoria(req.params.id as string, parsed.data)
   res.json(categoria)
 })
 
@@ -135,7 +135,7 @@ export const listarProductos = asyncHandler(async (req: Request, res: Response) 
  * Si no es admin y el producto o su categoría están inactivos, devuelve 404.
  */
 export const obtenerProducto = asyncHandler(async (req: Request, res: Response) => {
-  const producto = await catalogService.obtenerProducto(req.params.id, esAdmin(req))
+  const producto = await catalogService.obtenerProducto(req.params.id as string, esAdmin(req))
   res.json(producto)
 })
 
@@ -161,7 +161,7 @@ export const actualizarProducto = asyncHandler(async (req: Request, res: Respons
     res.status(400).json({ error: 'Datos inválidos', detalle: z.flattenError(parsed.error) })
     return
   }
-  const producto = await catalogService.actualizarProducto(req.params.id, parsed.data)
+  const producto = await catalogService.actualizarProducto(req.params.id as string, parsed.data)
   res.json(producto)
 })
 
@@ -169,6 +169,6 @@ export const actualizarProducto = asyncHandler(async (req: Request, res: Respons
  * Elimina físicamente un producto.
  */
 export const eliminarProducto = asyncHandler(async (req: Request, res: Response) => {
-  await catalogService.eliminarProducto(req.params.id)
+  await catalogService.eliminarProducto(req.params.id as string)
   res.status(204).send()
 })

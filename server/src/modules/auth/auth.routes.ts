@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import rateLimit from 'express-rate-limit'
+import { rateLimit } from 'express-rate-limit'
 import * as authController from './auth.controller.js'
 
 // 10 intentos por ventana de 15 min — suficiente para un uso legítimo, costoso para fuerza bruta

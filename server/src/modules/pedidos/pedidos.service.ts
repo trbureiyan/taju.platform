@@ -6,7 +6,7 @@ import { Producto } from '../../models/Producto.js'
 import { Usuario } from '../../models/Usuario.js'
 import { IdempotenciaPedido } from '../../models/IdempotenciaPedido.js'
 import { subirImagen, eliminarImagen } from '../../lib/cloudinary.js'
-import { FLUJO_PEDIDO, type EstadoPedido, type MedioPago, type MetodoEntrega, type TipoImagen } from '../../types/index.js'
+import { FLUJO_PEDIDO, type EstadoPedido, type Familia, type MedioPago, type MetodoEntrega, type TipoImagen } from '../../types/index.js'
 import { AppError } from '../../lib/errors.js'
 import { cantidadMinimaDe, faltantesDeSolicitud } from './pedidos.requisitos.js'
 
@@ -192,7 +192,7 @@ function armarPedido(
   pedidoId: Types.ObjectId,
   input: CrearPedidoInput,
   producto: { _id: Types.ObjectId; nombre: string },
-  categoria: { _id: Types.ObjectId; nombre: string; familia: string },
+  categoria: { _id: Types.ObjectId; nombre: string; familia: Familia },
   cliente: { nombre: string },
   imagenesReferencia: { nombreOriginal: string; mimeType: TipoImagen; tamano: number; url: string }[],
 ) {
@@ -213,14 +213,14 @@ function armarPedido(
     descripcion: input.descripcion,
     dimensiones: {
       valor: input.dimensionValor,
-      unidad: 'cm',
+      unidad: 'cm' as const,
       esDimensionPersonalizada: input.esDimensionPersonalizada,
     },
     cantidad: input.cantidad,
     colores: input.colores,
     materiales: input.materiales,
     imagenesReferencia,
-    estado: 'recibido',
+    estado: 'recibido' as const,
     contacto: { nombre: cliente.nombre, telefono: input.telefono },
     entrega: { metodo: input.entregaMetodo, detalle: input.entregaDetalle.trim() },
     fechaDeseada: input.fechaDeseada,
@@ -231,7 +231,7 @@ function armarPedido(
     historialEstados: [
       {
         estadoAnterior: null,
-        estadoNuevo: 'recibido',
+        estadoNuevo: 'recibido' as const,
         fecha: new Date(),
         actor: new Types.ObjectId(input.clienteId),
       },

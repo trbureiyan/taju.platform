@@ -64,12 +64,12 @@ export const getMisPedidos = asyncHandler(async (req: Request, res: Response) =>
 })
 
 export const getPedidoById = asyncHandler(async (req: Request, res: Response) => {
-  const pedido = await pedidosService.getPedidoById(req.params.id, req.usuario!.sub)
+  const pedido = await pedidosService.getPedidoById(req.params.id as string, req.usuario!.sub)
   res.json(pedido)
 })
 
 export const cancelarMiPedido = asyncHandler(async (req: Request, res: Response) => {
-  const pedido = await pedidosService.cancelarMiPedido(req.params.id, req.usuario!.sub)
+  const pedido = await pedidosService.cancelarMiPedido(req.params.id as string, req.usuario!.sub)
   res.json(pedido)
 })
 
@@ -95,7 +95,7 @@ export const registrarAcuerdo = asyncHandler(async (req: Request, res: Response)
     return
   }
   const { fechaEntrega, entrega, pago } = parsed.data
-  const pedido = await pedidosService.registrarAcuerdo(req.params.id, {
+  const pedido = await pedidosService.registrarAcuerdo(req.params.id as string, {
     ...(fechaEntrega !== undefined && { fechaEntrega: fechaEntrega ? new Date(fechaEntrega) : null }),
     ...(entrega && { entrega }),
     ...(pago && { pago }),
@@ -104,7 +104,7 @@ export const registrarAcuerdo = asyncHandler(async (req: Request, res: Response)
 })
 
 export const marcarContactado = asyncHandler(async (req: Request, res: Response) => {
-  const pedido = await pedidosService.marcarContactado(req.params.id, req.usuario!.sub)
+  const pedido = await pedidosService.marcarContactado(req.params.id as string, req.usuario!.sub)
   res.json(pedido)
 })
 
@@ -141,7 +141,7 @@ export const actualizarEstado = asyncHandler(async (req: Request, res: Response)
   }
 
   const pedido = await pedidosService.updateEstado(
-    req.params.id,
+    req.params.id as string,
     parsed.data.estado,
     req.usuario!.sub,
     parsed.data.confirmarDimensionPersonalizada,
