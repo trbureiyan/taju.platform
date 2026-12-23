@@ -1,5 +1,5 @@
 // espejo de VERSION_POLITICA_DATOS en server/src/modules/auth/auth.service.ts: se suben juntas cuando el texto cambia de fondo
-export const VERSION_POLITICA_DATOS = '2026-10-06.2'
+export const VERSION_POLITICA_DATOS = '2026-12-23'
 
 // [DECISION] solo se publica lo necesario: el art. 12 de la Ley 1581 pide identificar al responsable, una dirección
 // (física o electrónica) y un teléfono. TaJú confirmó publicar estos datos. Una prueba bloquea el paso a main si vuelve
@@ -11,13 +11,14 @@ export const RESPONSABLE = {
   correo: 'tajubyjuancrack@gmail.com',
 } as const
 
-// [!] ANALÍTICA, COOKIES Y TRACKING: hoy la plataforma no los usa (el token vive en memoria, sin cookies propias ni
-// analítica), y por eso este texto no habla de ellos. Si algún día se agrega analítica, un píxel de publicidad o
-// cualquier cosa que guarde cookies o identificadores, antes de activarla hay que: (1) pedir consentimiento previo y
-// expreso (art. 9 de la Ley 1581), sin cargar la herramienta hasta que la persona acepte; (2) agregar aquí qué datos
-// recoge, para qué y con quién se comparten; (3) subir VERSION_POLITICA_DATOS aquí y en el servidor; (4) escribir una
-// política de cookies si corresponde. Lo mismo vale para cualquier contenido de terceros embebido (el mapa del pie
-// carga contenido de Google). Pendientes de términos y condiciones y de este tema: issue #98 del repositorio.
+// [!] ANALÍTICA, COOKIES Y TRACKING: la plataforma no usa cookies propias (el token vive en memoria). Mide visitas y
+// velocidad con Vercel Web Analytics y Speed Insights, sin cookies, declarado en la sección "Medición del sitio" (decisión
+// de TaJú, 2026-12-23: declarar sin pedir consentimiento). Queda por revisar en el issue #98 si eso basta frente al
+// art. 9 de la Ley 1581. Antes de agregar un píxel de publicidad o cualquier cosa que guarde cookies o identificadores
+// duraderos: (1) pedir consentimiento previo y expreso, sin cargar la herramienta hasta que la persona acepte; (2) agregar
+// aquí qué datos recoge, para qué y con quién se comparten; (3) subir VERSION_POLITICA_DATOS aquí y en el servidor;
+// (4) escribir una política de cookies si corresponde. Lo mismo vale para contenido de terceros embebido (el mapa del pie
+// carga contenido de Google).
 export interface SeccionPolitica {
   titulo: string
   parrafos: string[]
@@ -46,6 +47,12 @@ export const TEXTOS_POLITICA: SeccionPolitica[] = [
     titulo: 'Con quién los compartimos',
     parrafos: [
       'Con los servicios que hacen funcionar la plataforma: MongoDB Atlas (base de datos), Cloudinary (imágenes), Render y Vercel (alojamiento), Google Maps (el mapa de nuestra ubicación en el pie de página) y WhatsApp, el canal por el que te escribimos. Solo reciben lo necesario para prestarnos el servicio y pueden guardar la información en servidores fuera de Colombia.',
+    ],
+  },
+  {
+    titulo: 'Medición del sitio',
+    parrafos: [
+      'Usamos Vercel Web Analytics y Speed Insights para saber qué páginas se visitan y qué tan rápido cargan. No usan cookies. Registran la página visitada, de dónde llegaste, tu ubicación aproximada, el tipo de conexión y el tipo de dispositivo, navegador y sistema, con un código que cambia cada día. No les enviamos tu nombre, tu correo ni tu celular.',
     ],
   },
   {

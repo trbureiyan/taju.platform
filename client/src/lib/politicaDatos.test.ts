@@ -83,6 +83,13 @@ describe('politicaDatos', () => {
     expect(todo).toContain('guardada de forma que nadie puede leerla')
   })
 
+  it('declara la medicion de visitas y velocidad, sin cookies', () => {
+    const t = TEXTOS_POLITICA.find((s) => s.titulo === 'Medición del sitio')?.parrafos.join(' ') ?? ''
+    expect(t).toContain('Vercel Web Analytics')
+    expect(t).toContain('Speed Insights')
+    expect(t).toContain('No usan cookies')
+  })
+
   // COMPUERTA: solo corre en PR a main (GitHub Actions define GITHUB_BASE_REF). Pasa a verde cuando Juan Camilo o el
   // abogado confirmen los datos del responsable y el texto. En local: GITHUB_BASE_REF=main pnpm --filter taju-client test
   it.runIf(process.env.GITHUB_BASE_REF === 'main')('no llega a producción con marcadores [PENDIENTE]', () => {
