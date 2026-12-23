@@ -92,6 +92,30 @@ describe('formularios de catalogo y registro', () => {
     expect(r.body.error).toBe('Cada escala debe empezar en una cantidad distinta.')
   })
 
+  // la web da por hecho estos campos: sin ellos el catalogo, el detalle y el pedido se caian
+  it('un producto antiguo sin precio, imagenes ni especificaciones se entrega completo', async () => {
+    const { _id } = await categoria()
+    const { insertedIds } = await Producto.collection.insertMany([
+      { nombre: 'Antiguo', categoria: _id, activo: true },
+      { nombre: 'Sin escalas', categoria: _id, activo: true, precio: { unitario: 45000 } },
+    ])
+    const completo = { descripcionTecnica: '', imagenes: [], especificacionesTecnicas: {} }
+
+    const publico = await request(app).get('/api/productos')
+    const deAdmin = await request(app).get('/api/productos').set('Authorization', admin())
+    const detalle = await request(app).get(`/api/productos/${String(insertedIds[0])}`)
+    const detalleAdmin = await request(app).get(`/api/productos/${String(insertedIds[0])}`).set('Authorization', admin())
+
+    for (const lista of [publico.body, deAdmin.body]) {
+      expect(lista[0]).toMatchObject({ ...completo, precio: { unitario: null, escalas: [] } })
+      expect(lista[1]).toMatchObject({ ...completo, precio: { unitario: 45000, escalas: [] } })
+    }
+    for (const p of [detalle.body, detalleAdmin.body]) {
+      expect(p).toMatchObject({ ...completo, precio: { unitario: null, escalas: [] }, categoria: { nombre: 'Categoria', familia: 'toppers' } })
+    }
+    expect(detalle.body.categoria).not.toHaveProperty('activo')
+  })
+
   it('se puede ocultar un documento antiguo con el nombre vacio', async () => {
     // insertado por fuera de mongoose: asi quedaron documentos que hoy no pasan la validacion
     const { insertedId: cat } = await Categoria.collection.insertOne({ nombre: '', familia: 'toppers', activo: true })
