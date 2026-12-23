@@ -32,6 +32,8 @@ const ERROR_ACCION = 'No pudimos actualizar el pedido. Prueba de nuevo.'
 
 const AVISO_EN_CURSO = 'Estamos guardando otro cambio. Espera un momento y vuelve a intentarlo.'
 
+const estaCerrado = (p: PedidoAdmin) => p.estado === 'entregado' || p.estado === 'cancelado'
+
 export function AdminPedidosPage() {
   const [pedidos, setPedidos] = useState<PedidoAdmin[]>([])
   const [cargando, setCargando] = useState(true)
@@ -47,10 +49,12 @@ export function AdminPedidosPage() {
   const { avisar } = useSnackbar()
 
   useEffect(() => {
-    Promise.all([cargarActivos(), cargarCerrados(1)])
+    // si fallan los cerrados, los activos se muestran igual y los cerrados quedan para pedirlos con el boton
+    Promise.all([cargarActivos(), cargarCerrados(1).catch(() => null)])
       .then(([activos, cerrados]) => {
-        setPedidos(sinRepetidos([...activos, ...cerrados]))
-        setPaginaCerrados(cerrados.length === POR_PAGINA_CERRADOS ? 2 : null)
+        setPedidos(sinRepetidos([...activos, ...(cerrados ?? [])]))
+        if (cerrados === null) setPaginaCerrados(1)
+        else setPaginaCerrados(cerrados.length === POR_PAGINA_CERRADOS ? 2 : null)
       })
       .catch(() => setError(ERROR_CARGA))
       .finally(() => setCargando(false))
@@ -127,7 +131,8 @@ export function AdminPedidosPage() {
   const ahora = new Date()
   const nSinContactar = pedidos.filter(estaSinContactar).length
   const nVencidas = pedidos.filter((p) => estaVencida(p, ahora)).length
-  const visibles = pedidos.filter(
+  // los cerrados van al final, tambien los que se cierran sin recargar (sort es estable: cada grupo conserva su orden)
+  const visibles = [...pedidos].sort((a, b) => Number(estaCerrado(a)) - Number(estaCerrado(b))).filter(
     (p) => filtro === 'todos' || (filtro === 'sin-contactar' ? estaSinContactar(p) : estaVencida(p, ahora)),
   )
   const filtros: { valor: Filtro; texto: string }[] = [
@@ -154,11 +159,11 @@ export function AdminPedidosPage() {
         </div>
       )}
 
-      {!cargando && !error && pedidos.length === 0 && (
+      {!cargando && !error && pedidos.length === 0 && paginaCerrados === null && (
         <p className="text-texto-secundario">No hay pedidos registrados aún.</p>
       )}
 
-      {!cargando && pedidos.length > 0 && (
+      {!cargando && (pedidos.length > 0 || paginaCerrados !== null) && (
         <>
           <div role="group" aria-label="Filtrar pedidos" className="mb-4 flex flex-wrap gap-2">
             {filtros.map((f) => (
@@ -200,7 +205,7 @@ export function AdminPedidosPage() {
                   const siguiente = SIGUIENTE_ESTADO[pedido.estado]
                   const faltan = siguiente ? faltantesParaAvanzar(pedido, siguiente) : []
                   const ocupado = actualizando === pedido._id
-                  const cerrado = pedido.estado === 'entregado' || pedido.estado === 'cancelado'
+                  const cerrado = estaCerrado(pedido)
                   const sinContactar = estaSinContactar(pedido)
                   const idFaltan = `faltan-${pedido._id}`
                   return (
@@ -330,7 +335,7 @@ export function AdminPedidosPage() {
           {filtro === 'todos' && paginaCerrados !== null && (
             <div className="mt-4 flex justify-center">
               <Button variante="secundario" disabled={cargandoCerrados} onClick={cargarMas}>
-                {cargandoCerrados ? 'Cargando…' : 'Cargar más pedidos cerrados'}
+                {cargandoCerrados ? 'Cargando…' : paginaCerrados === 1 ? 'Cargar pedidos cerrados' : 'Cargar más pedidos cerrados'}
               </Button>
             </div>
           )}

@@ -10,8 +10,10 @@ const SECCIONES = ['dependencies', 'devDependencies'] as const;
 
 type Manifiesto = Partial<Record<(typeof SECCIONES)[number], Record<string, string>>>;
 
-// la version completa, con prerelease o build opcional: descarta ^, ~, >=, 19.x y *
-const esExacta = (version: string) => /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/.test(version);
+// la expresion oficial de semver.org: descarta rangos (^, ~, >=, 19.x, *) y tambien versiones mal formadas
+const SEMVER =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(0|[1-9]\d*|\d*[a-zA-Z-][\da-zA-Z-]*)(\.(0|[1-9]\d*|\d*[a-zA-Z-][\da-zA-Z-]*))*)?(\+[\da-zA-Z-]+(\.[\da-zA-Z-]+)*)?$/;
+const esExacta = (version: string) => SEMVER.test(version);
 
 function rangosNoExactos(ruta: string): string[] {
   const pkg = JSON.parse(readFileSync(join(RAIZ, ruta), 'utf8')) as Manifiesto;
@@ -25,7 +27,7 @@ function rangosNoExactos(ruta: string): string[] {
 describe('versiones exactas en los manifiestos', () => {
   it('solo acepta una version completa', () => {
     expect(['19.3.1', '8.0.0-rc.1'].map(esExacta)).toEqual([true, true]);
-    expect(['^19.3.1', '~19.3.1', '>=19.3.1', '19.x', '*'].filter(esExacta)).toEqual([]);
+    expect(['^19.3.1', '~19.3.1', '>=19.3.1', '19.x', '*', '01.2.3', '1.2.3-01', '1.2.3-..'].filter(esExacta)).toEqual([]);
   });
 
   it.each(MANIFIESTOS)('%s no usa rangos con ^ ni ~', (ruta) => {

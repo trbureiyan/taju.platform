@@ -550,6 +550,13 @@ describe('getAllPedidos — grupo', () => {
     expect(estadosDe(await getAllPedidos(100, 1, 'cerrados'))).toEqual(['cancelado', 'entregado'])
   })
 
+  // en una sola lectura: paginando, un pedido que se cerraba entre dos paginas dejaba otro sin cargar
+  it("'activos' llega completo, sin paginar", async () => {
+    const { input } = await pedidoBase()
+    for (let i = 1; i <= 3; i++) await crearPedido({ ...input, cantidad: i })
+    expect(await getAllPedidos(2, 1, 'activos')).toHaveLength(3)
+  })
+
   it('un pedido activo antiguo no lo tapan los cerrados mas nuevos', async () => {
     const { input } = await pedidoBase()
     const antiguo = await crearPedido({ ...input, cantidad: 1 })

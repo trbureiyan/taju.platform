@@ -224,6 +224,34 @@ describe('AdminPedidosPage', () => {
       expect(api.get).toHaveBeenCalledWith('/pedidos?grupo=cerrados&limite=50&pagina=2')
     })
 
+    it('si los cerrados no cargan, los activos se pueden gestionar y se puede reintentar', async () => {
+      let fallar = true
+      vi.mocked(api.get).mockImplementation(async (ruta: string) => {
+        if (ruta.includes('grupo=activos')) return [pedidoAdmin({ _id: 'activo', estado: 'recibido' })] as never
+        if (fallar) throw new TypeError('Failed to fetch')
+        return entregados(0, 1) as never
+      })
+      renderizar()
+
+      expect(await screen.findByText(codigoPedido('activo'))).toBeInTheDocument()
+      fallar = false
+      await userEvent.click(screen.getByRole('button', { name: 'Cargar pedidos cerrados' }))
+
+      expect(await screen.findByText(codigoPedido('c0'))).toBeInTheDocument()
+    })
+
+    it('un pedido que se cierra pasa debajo de los activos', async () => {
+      const antes = [pedidoAdmin({ _id: 'aaaaaa', estado: 'recibido' }), pedidoAdmin({ _id: 'bbbbbb', estado: 'recibido' })]
+      servidor(antes, [[]])
+      vi.mocked(api.patch).mockResolvedValueOnce(pedidoAdmin({ _id: 'aaaaaa', estado: 'cancelado' }))
+      renderizar()
+
+      await userEvent.click((await screen.findAllByRole('button', { name: 'Cancelar pedido' }))[0])
+      await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar pedido' }))
+
+      await waitFor(() => expect(screen.getAllByRole('row')[2]).toHaveTextContent(codigoPedido('aaaaaa')))
+    })
+
     it('sin mas paginas no ofrece cargar, y el contador sale de todos los activos', async () => {
       servidor([pedidoAdmin({ _id: 'activo', estado: 'recibido' })], [entregados(0, 2)])
       renderizar()

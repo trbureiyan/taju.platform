@@ -40,6 +40,14 @@ describe('rate limiting — auth routes', () => {
     expect(res.body.error).toMatch(/Demasiados intentos/)
   })
 
+  it('tambien hay un tope total de ingresos por conexion, aciertos incluidos', async () => {
+    const app = crearApp()
+    const estados = await repetir(100, () => request(app).post('/login').send({}))
+    expect(estados.every((e) => e === 200)).toBe(true)
+
+    expect((await request(app).post('/login').send({})).status).toBe(429)
+  })
+
   it('el registro admite 30 cuentas por ventana y bloquea la siguiente', async () => {
     const app = crearApp()
     const estados = await repetir(30, () => request(app).post('/registrar').send({}))

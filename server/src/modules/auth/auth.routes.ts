@@ -22,6 +22,8 @@ export function crearAuthRouter({ skip = () => process.env.NODE_ENV === 'test' }
   }
   // solo cuentan los fallos: frena la fuerza bruta sin dejar fuera a quienes comparten conexion e ingresan bien
   const limiteIngreso = rateLimit({ ...comun, limit: 10, skipSuccessfulRequests: true })
+  // tope de trabajo por conexion: cada ingreso cuesta un bcrypt, acierte o no
+  const limiteIngresoTotal = rateLimit({ ...comun, limit: 100 })
   // aqui cuentan tambien los aciertos, porque cada uno crea una cuenta
   const limiteRegistro = rateLimit({ ...comun, limit: 30 })
 
@@ -29,7 +31,7 @@ export function crearAuthRouter({ skip = () => process.env.NODE_ENV === 'test' }
 
   // registrar y login son publicas por definicion; no hay /me: el token vive en memoria y el cliente no confirma la sesion al recargar
   router.post('/registrar', limiteRegistro, authController.registrar)
-  router.post('/login', limiteIngreso, authController.login)
+  router.post('/login', limiteIngresoTotal, limiteIngreso, authController.login)
 
   return router
 }
