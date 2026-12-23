@@ -196,8 +196,8 @@ export function AdminPedidosPage() {
                   <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Cant.</th>
                   <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Fecha</th>
                   <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Acuerdo</th>
-                  <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Estado</th>
-                  <th className="text-left py-3 font-medium text-texto-secundario">Acción</th>
+                  <th className="text-left py-3 pr-4 font-medium text-texto-secundario bg-superficie-base lg:sticky lg:right-[176px] lg:pl-3">Estado</th>
+                  <th className="text-left py-3 font-medium text-texto-secundario bg-superficie-base lg:sticky lg:right-0 lg:w-[176px] lg:min-w-[176px]">Acción</th>
                 </tr>
               </thead>
               <tbody>
@@ -211,13 +211,13 @@ export function AdminPedidosPage() {
                   return (
                     <tr
                       key={pedido._id}
-                      className="border-b border-borde-sutil hover:bg-superficie-hundida transition-colors align-top"
+                      className="group border-b border-borde-sutil hover:bg-superficie-hundida transition-colors align-top"
                     >
                       <td className="py-3 pr-4 font-mono text-xs text-texto-secundario">
                         {codigoPedido(pedido._id)}
                       </td>
                       <td className="py-3 pr-4 text-texto-principal">
-                        <p>{pedido.contacto.nombre}</p>
+                        <p className="max-w-[200px] [overflow-wrap:anywhere]">{pedido.contacto.nombre}</p>
                         <a
                           href={enlaceWhatsAppA(pedido.contacto.telefono, mensajeAlCliente(pedido))}
                           target="_blank"
@@ -241,11 +241,11 @@ export function AdminPedidosPage() {
                       </td>
                       <td className="py-3 pr-4 text-texto-principal">{pedido.producto.nombre}</td>
                       <td className="py-3 pr-4 text-texto-principal">{pedido.categoria.nombre}</td>
-                      <td className="py-3 pr-4 text-texto-secundario max-w-[200px] truncate">{pedido.descripcion}</td>
+                      <td className="py-3 pr-4 text-texto-secundario max-w-[140px] truncate">{pedido.descripcion}</td>
                       <td className="py-3 pr-4 text-texto-secundario whitespace-nowrap tabular-nums">
                         {pedido.dimensiones.valor} cm
                         {pedido.dimensiones.esDimensionPersonalizada && (
-                          <span className="ml-1 text-xs text-texto-tenue">(personalizada)</span>
+                          <span className="block text-xs text-texto-tenue">(personalizada)</span>
                         )}
                       </td>
                       <td className="py-3 pr-4 text-texto-principal tabular-nums">{pedido.cantidad}</td>
@@ -256,7 +256,7 @@ export function AdminPedidosPage() {
                           timeZone: 'America/Bogota',
                         })}
                       </td>
-                      <td className="py-3 pr-4 text-xs text-texto-secundario">
+                      <td className="py-3 pr-4 text-xs text-texto-secundario [&>p]:max-w-[220px] [&>p]:min-w-[140px] [&>p]:[overflow-wrap:anywhere]">
                         <p>Deseada: {pedido.fechaDeseada ? fechaConHora(pedido.fechaDeseada) : 'sin fecha'}</p>
                         <p>Acordada: {pedido.fechaEntrega ? fechaConHora(pedido.fechaEntrega) : 'pendiente'}</p>
                         <p>Entrega: {textoEntrega(pedido)}</p>
@@ -272,14 +272,15 @@ export function AdminPedidosPage() {
                           </Button>
                         )}
                       </td>
-                      <td className="py-3 pr-4">
+                      {/* estado y accion fijos a la derecha: la tabla es mas ancha que la pantalla y si no quedan fuera (#116) */}
+                      <td className="py-3 pr-4 bg-superficie-base group-hover:bg-superficie-hundida lg:sticky lg:right-[176px] lg:pl-3">
                         <span
-                          className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium ${CLASES_ESTADO[pedido.estado]}`}
+                          className={`inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-xs font-medium ${CLASES_ESTADO[pedido.estado]}`}
                         >
                           {ETIQUETAS_ESTADO[pedido.estado]}
                         </span>
                       </td>
-                      <td className="py-3">
+                      <td className="py-3 bg-superficie-base group-hover:bg-superficie-hundida lg:sticky lg:right-0 lg:w-[176px] lg:min-w-[176px]">
                         <div className="flex flex-col items-start gap-2">
                           {sinContactar && (
                             <Button

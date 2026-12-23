@@ -93,19 +93,21 @@ describe('Constancia | franja móvil', () => {
     expect(screen.getByText(/Tu cuenta quedará a tu nombre/)).toBeInTheDocument()
   })
 
-  it('con nombre largo se trunca en una sola línea en vez de desbordar', () => {
+  it('con nombre largo recorta el nombre en su línea y deja la fecha completa', () => {
     const largo = 'María de los Ángeles Fernanda Rodríguez de la Hoz '.repeat(2).trim()
     render(<Constancia modo="registro" nombre={largo} ahora={lunes10am} />)
     const texto = screen.getByText(new RegExp(`Cuenta a nombre de ${largo.slice(0, 10)}`))
     expect(texto).toHaveClass('truncate')
-    expect(texto.parentElement).toHaveClass('min-h-boton')
+    const fecha = screen.getByText('lunes, 5 de octubre')
+    expect(fecha.closest('.truncate')).toBeNull()
+    expect(fecha.closest('.min-h-boton')).toBe(texto.closest('.min-h-boton'))
   })
 
   it('la franja va oculta a lectores, con la fecha de Bogotá', () => {
     render(<Constancia modo="registro" ahora={lunes10pm} />)
     const franja = screen.getByText(/Tu cuenta quedará a tu nombre/)
     expect(franja.closest('[aria-hidden="true"]')).not.toBeNull()
-    expect(franja).toHaveTextContent('lunes, 5 de octubre')
+    expect(franja.closest('.min-h-boton')).toHaveTextContent('lunes, 5 de octubre')
   })
 
   it('el status móvil empieza vacío y anuncia la confirmación', () => {

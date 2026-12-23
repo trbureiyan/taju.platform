@@ -32,6 +32,16 @@ export function avance(estado: EstadoPedido): number {
   return (FLUJO_PEDIDO as readonly EstadoPedido[]).indexOf(estado)
 }
 
+/** @returns La hora de Colombia de ese instante, Ej. `5:00 p. m.` */
+export function soloHora(iso: string): string {
+  return new Date(iso).toLocaleTimeString('es-CO', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'America/Bogota',
+  })
+}
+
 /**
  * Fecha y hora en la hora de Colombia, donde opera el taller, sin depender de la zona del dispositivo.
  * @param iso - Instante en ISO 8601.
@@ -45,13 +55,7 @@ export function fechaConHora(iso: string): string {
     month: 'long',
     timeZone: 'America/Bogota',
   })
-  const hora = fecha.toLocaleTimeString('es-CO', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-    timeZone: 'America/Bogota',
-  })
-  return `${dia}, ${hora}`
+  return `${dia}, ${soloHora(iso)}`
 }
 
 /**

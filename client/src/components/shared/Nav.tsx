@@ -15,7 +15,7 @@ export function Nav() {
           <img src="/brand/taju-imagotipo.svg" alt="TaJú" className="w-36 h-12 object-cover" />
         </Link>
 
-        <nav className="flex items-center gap-4">
+        <nav className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
           <EnlaceRodante to="/catalogo">Catálogo</EnlaceRodante>
           {autenticado ? (
             <>
