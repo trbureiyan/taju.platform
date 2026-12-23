@@ -4,8 +4,13 @@ import type { Categoria, Producto, Familia } from '../../types'
 import { ETIQUETAS_FAMILIA } from '../../types'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
+import { Select } from '../../components/ui/Select'
+import { CamposPrecio } from '../../components/admin/CamposPrecio'
+import { construirPrecio, MINIMO_SUPERFICIES, type EscalaEscrita } from '../../lib/precioAdmin'
+import { formatearPrecio } from '../../lib/precio'
 
 const FAMILIAS: Familia[] = ['toppers', 'superficies', 'senaletica', 'papeleria']
+const ESCALA_INICIAL: EscalaEscrita[] = [{ desde: String(MINIMO_SUPERFICIES), precio: '' }]
 
 // ──────────────────────────────────────────────────────────────
 // Categorías
@@ -56,7 +61,7 @@ function FormCategoria({ onCreada }: { onCreada: (c: Categoria) => void }) {
           ))}
         </select>
       </div>
-      {error && <p className="text-sm text-error-texto">{error}</p>}
+      {error && <p role="alert" className="text-sm text-error-texto">{error}</p>}
       <Button type="submit" cargando={cargando}>Crear categoría</Button>
     </form>
   )
@@ -78,8 +83,11 @@ function FormProducto({
   const [categoriaId, setCategoriaId] = useState('')
   // pares libres (material, acabado, ocasion, etc) - el modelo ya los soporta como Map, faltaba la UI para cargarlos
   const [specs, setSpecs] = useState<{ clave: string; valor: string }[]>([])
+  const [unitario, setUnitario] = useState('')
+  const [escalas, setEscalas] = useState(ESCALA_INICIAL)
   const [error, setError] = useState<string | null>(null)
   const [cargando, setCargando] = useState(false)
+  const categoria = categorias.find((c) => c._id === categoriaId)
 
   function agregarSpec() {
     setSpecs((prev) => [...prev, { clave: '', valor: '' }])
@@ -95,7 +103,9 @@ function FormProducto({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!categoriaId) { setError('Seleccioná una categoría'); return }
+    if (!categoria) { setError('Seleccioná una categoría'); return }
+    const resultado = construirPrecio(categoria.familia, unitario, escalas)
+    if ('error' in resultado) { setError(resultado.error); return }
     setError(null)
     setCargando(true)
     try {
@@ -110,11 +120,15 @@ function FormProducto({
         descripcionTecnica,
         categoria: categoriaId,
         especificacionesTecnicas,
+        precio: resultado.precio,
       })
       setNombre('')
       setDescripcionTecnica('')
       setSpecs([])
-      onCreado(creado)
+      setUnitario('')
+      setEscalas(ESCALA_INICIAL)
+      // el servidor devuelve solo el id de la categoria; la lista necesita su nombre y familia
+      onCreado({ ...creado, categoria })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al crear producto')
     } finally {
@@ -125,23 +139,16 @@ function FormProducto({
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-3 p-4 border border-borde-defecto rounded-tarjeta bg-superficie-elevada">
       <h3 className="font-medium text-texto-principal">Nuevo producto</h3>
-      <div className="flex flex-col gap-1">
-        <label className="text-sm text-texto-secundario">Categoría</label>
-        <select
-          value={categoriaId}
-          onChange={(e) => setCategoriaId(e.target.value)}
-          className="border border-borde-defecto rounded px-3 py-2 text-sm bg-superficie-base text-texto-principal"
-          required
-        >
-          <option value="">— Seleccioná —</option>
-          {categorias.map((c) => (
-            <option key={c._id} value={c._id}>
-              {ETIQUETAS_FAMILIA[c.familia]} / {c.nombre}
-            </option>
-          ))}
-        </select>
-      </div>
-      <Input label="Nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} required />
+      <Select label="Categoría" value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)} required>
+        <option value="">— Seleccioná —</option>
+        {categorias.map((c) => (
+          <option key={c._id} value={c._id}>
+            {ETIQUETAS_FAMILIA[c.familia]} / {c.nombre}
+            {c.activo ? '' : ' (oculta)'}
+          </option>
+        ))}
+      </Select>
+      <Input id="producto-nombre" label="Nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} required />
       <Input
         label="Descripción técnica"
         value={descripcionTecnica}
@@ -179,7 +186,11 @@ function FormProducto({
         </Button>
       </div>
 
-      {error && <p className="text-sm text-error-texto">{error}</p>}
+      {categoria && (
+        <CamposPrecio familia={categoria.familia} unitario={unitario} onUnitario={setUnitario} escalas={escalas} onEscalas={setEscalas} />
+      )}
+
+      {error && <p role="alert" className="text-sm text-error-texto">{error}</p>}
       <Button type="submit" cargando={cargando}>Crear producto</Button>
     </form>
   )
@@ -210,6 +221,18 @@ export function AdminCatalogoPage() {
       .catch((err: Error) => setError(err.message))
       .finally(() => setCargando(false))
   }, [])
+
+  const [errorCategoria, setErrorCategoria] = useState<string | null>(null)
+
+  async function toggleCategoria(id: string, activo: boolean) {
+    setErrorCategoria(null)
+    try {
+      await api.patch<Categoria>(`/categorias/${id}`, { activo: !activo })
+      setCategorias((prev) => prev.map((c) => (c._id === id ? { ...c, activo: !activo } : c)))
+    } catch (err) {
+      setErrorCategoria(err instanceof Error ? err.message : 'No pudimos actualizar la categoría')
+    }
+  }
 
   async function toggleActivo(id: string, activo: boolean) {
     setErrorFila(null)
@@ -246,24 +269,37 @@ export function AdminCatalogoPage() {
         <h2 className="text-lg font-medium text-texto-principal">Categorías</h2>
         <FormCategoria onCreada={(c) => setCategorias((prev) => [...prev, c])} />
 
+        <p className="text-sm text-texto-secundario">Al ocultar una categoría, sus productos dejan de verse en el catálogo.</p>
+        {errorCategoria && (
+          <p role="alert" className="text-sm text-error-texto">
+            {errorCategoria}
+          </p>
+        )}
+
         <ul className="flex flex-col gap-2 mt-2">
           {categorias.map((c) => (
             <li
               key={c._id}
-              className="flex items-center justify-between px-4 py-2 border border-borde-defecto rounded-tarjeta bg-superficie-elevada"
+              aria-label={c.nombre}
+              className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border border-borde-defecto rounded-tarjeta bg-superficie-elevada"
             >
               <span className="text-sm text-texto-principal">
                 <span className="font-medium">{ETIQUETAS_FAMILIA[c.familia]}</span>
                 {' / '}
                 {c.nombre}
               </span>
-              <span
-                className={`text-xs px-2 py-0.5 rounded-full ${
-                  c.activo ? 'bg-exito-fondo text-exito-texto' : 'bg-borde-defecto text-texto-secundario'
-                }`}
-              >
-                {c.activo ? 'Activa' : 'Inactiva'}
-              </span>
+              <div className="flex items-center gap-2">
+                <span
+                  className={`text-xs px-2 py-0.5 rounded-full ${
+                    c.activo ? 'bg-exito-fondo text-exito-texto' : 'bg-borde-defecto text-texto-secundario'
+                  }`}
+                >
+                  {c.activo ? 'Activa' : 'Oculta'}
+                </span>
+                <Button type="button" variante="secundario" tamano="sm" onClick={() => toggleCategoria(c._id, c.activo)}>
+                  {c.activo ? 'Ocultar' : 'Mostrar'}
+                </Button>
+              </div>
             </li>
           ))}
         </ul>
@@ -292,6 +328,7 @@ export function AdminCatalogoPage() {
                   {typeof p.categoria === 'object'
                     ? `${ETIQUETAS_FAMILIA[p.categoria.familia]} / ${p.categoria.nombre}`
                     : '—'}
+                  {` · ${formatearPrecio(p.precio)}`}
                 </span>
               </div>
               <div className="flex items-center gap-2">

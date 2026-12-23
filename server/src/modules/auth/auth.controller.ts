@@ -2,11 +2,12 @@ import type { NextFunction, Request, Response } from 'express'
 import { z } from 'zod'
 import * as authService from './auth.service.js'
 import { AppError } from '../../lib/errors.js'
+import { mensajeDeValidacion, nombreObligatorio } from '../../lib/validacion.js'
 
 // min(8) en registro, min(1) en login - login no valida fuerza de clave, solo que venga algo;
 // el registro exige aceptaDatos: true (Ley 1581)
 const registrarSchema = z.object({
-  nombre: z.string().min(2).max(120),
+  nombre: nombreObligatorio,
   email: z.string().email(),
   password: z.string().min(8),
   // literal true: ni ausente, ni "true", ni 1; la versión y la fecha las sella el servidor
@@ -27,7 +28,7 @@ const loginSchema = z.object({
 export async function registrar(req: Request, res: Response, next: NextFunction): Promise<void> {
   const parsed = registrarSchema.safeParse(req.body)
   if (!parsed.success) {
-    res.status(400).json({ error: 'Datos inválidos', detalle: z.flattenError(parsed.error) })
+    res.status(400).json({ error: mensajeDeValidacion(parsed.error), detalle: z.flattenError(parsed.error) })
     return
   }
   try {

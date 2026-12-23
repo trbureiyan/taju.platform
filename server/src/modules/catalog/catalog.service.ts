@@ -52,9 +52,10 @@ export async function actualizarCategoria(
   id: string,
   datos: Partial<{ nombre: string; descripcion: string; activo: boolean }>,
 ) {
-  // set + save y no findByIdAndUpdate: corre los validadores del modelo
+  // set + save y no findByIdAndUpdate: corre los validadores del modelo. Solo sobre lo que cambia, para poder
+  // ocultar documentos antiguos que hoy no pasarian la validacion completa (nombre vacio)
   const categoria = await Categoria.findById(id)
-  await categoria?.set(datos).save()
+  await categoria?.set(datos).save({ validateModifiedOnly: true })
   if (!categoria) throw new AppError(404, 'Categoría no encontrada')
   return categoria
 }
@@ -178,9 +179,9 @@ export async function actualizarProducto(
     if (!productoActual || !productoActual.categoria) throw new AppError(404, 'Producto no encontrado')
     validarPrecioPorFamilia((productoActual.categoria as unknown as { familia: string }).familia as Familia, datos.precio)
   }
-  // set + save y no findByIdAndUpdate: corre los validadores del modelo
+  // set + save y no findByIdAndUpdate: corre los validadores del modelo sobre lo que cambia
   const producto = await Producto.findById(id)
-  await producto?.set(datos).save()
+  await producto?.set(datos).save({ validateModifiedOnly: true })
   if (!producto) throw new AppError(404, 'Producto no encontrado')
   return producto
 }

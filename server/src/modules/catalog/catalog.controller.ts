@@ -3,6 +3,7 @@ import { z } from 'zod'
 import * as catalogService from './catalog.service.js'
 import { FAMILIAS, type Familia } from '../../types/index.js'
 import { asyncHandler } from '../../lib/errors.js'
+import { MENSAJES_VALIDACION, mensajeDeValidacion, nombreObligatorio } from '../../lib/validacion.js'
 
 function esAdmin(req: Request): boolean {
   return req.usuario?.rol === 'administrador'
@@ -11,17 +12,17 @@ function esAdmin(req: Request): boolean {
 // ─── Categorias ─────────────────────────────────────────────────────────────
 
 const crearCategoriaSchema = z.object({
-  nombre: z.string().min(2).max(120),
+  nombre: nombreObligatorio,
   descripcion: z.string().max(500).default(''),
   familia: z.enum(FAMILIAS),
   dimensionesBase: z
-    .array(z.object({ etiqueta: z.string().min(1), valor: z.number().positive() }))
+    .array(z.object({ etiqueta: z.string().trim().min(1), valor: z.number().positive() }))
     .default([]),
 })
 
 const actualizarCategoriaSchema = z
   .object({
-    nombre: z.string().min(2).max(120).optional(),
+    nombre: nombreObligatorio.optional(),
     descripcion: z.string().max(500).optional(),
     activo: z.boolean().optional(),
   })
@@ -56,7 +57,7 @@ export const obtenerCategoria = asyncHandler(async (req: Request, res: Response)
 export const crearCategoria = asyncHandler(async (req: Request, res: Response) => {
   const parsed = crearCategoriaSchema.safeParse(req.body)
   if (!parsed.success) {
-    res.status(400).json({ error: 'Datos inválidos', detalle: z.flattenError(parsed.error) })
+    res.status(400).json({ error: mensajeDeValidacion(parsed.error), detalle: z.flattenError(parsed.error) })
     return
   }
   const categoria = await catalogService.crearCategoria(parsed.data)
@@ -69,7 +70,7 @@ export const crearCategoria = asyncHandler(async (req: Request, res: Response) =
 export const actualizarCategoria = asyncHandler(async (req: Request, res: Response) => {
   const parsed = actualizarCategoriaSchema.safeParse(req.body)
   if (!parsed.success) {
-    res.status(400).json({ error: 'Datos inválidos', detalle: z.flattenError(parsed.error) })
+    res.status(400).json({ error: mensajeDeValidacion(parsed.error), detalle: z.flattenError(parsed.error) })
     return
   }
   const categoria = await catalogService.actualizarCategoria(req.params.id as string, parsed.data)
@@ -78,32 +79,43 @@ export const actualizarCategoria = asyncHandler(async (req: Request, res: Respon
 
 // ─── Productos ───────────────────────────────────────────────────────────────
 
+// pesos sin decimales: la web no los muestra, y un producto de $0 no tiene sentido
+const pesos = z.number().int(MENSAJES_VALIDACION.precio).positive(MENSAJES_VALIDACION.precio)
+
 const escalaPrecioSchema = z.object({
   cantidadMinima: z.number().int().positive(),
-  precioUnitario: z.number().nonnegative(),
+  precioUnitario: pesos,
 })
 
 const precioSchema = z.object({
-  unitario: z.number().nonnegative().nullable().default(null),
-  escalas: z.array(escalaPrecioSchema).default([]),
+  unitario: pesos.nullable().default(null),
+  escalas: z
+    .array(escalaPrecioSchema)
+    .refine((e) => new Set(e.map((x) => x.cantidadMinima)).size === e.length, MENSAJES_VALIDACION.escalasRepetidas)
+    .default([]),
 })
+
+// Mongoose no admite claves con punto ni que empiecen por $ en un Map: sin esto el guardado respondia 500
+const especificacionesSchema = z
+  .record(z.string(), z.string())
+  .refine((r) => Object.keys(r).every((k) => !k.includes('.') && !k.startsWith('$')), MENSAJES_VALIDACION.especificacion)
 
 // imagenes llega como array de urls ya subidas - este endpoint no maneja el upload en si (ver middleware/upload.ts)
 const crearProductoSchema = z.object({
-  nombre: z.string().min(2).max(120),
+  nombre: nombreObligatorio,
   descripcionTecnica: z.string().max(1000).default(''),
   categoria: z.string().min(1),
   imagenes: z.array(z.string()).default([]),
-  especificacionesTecnicas: z.record(z.string(), z.string()).default({}),
+  especificacionesTecnicas: especificacionesSchema.default({}),
   precio: precioSchema.default({ unitario: null, escalas: [] }),
 })
 
 const actualizarProductoSchema = z
   .object({
-    nombre: z.string().min(2).max(120).optional(),
+    nombre: nombreObligatorio.optional(),
     descripcionTecnica: z.string().max(1000).optional(),
     imagenes: z.array(z.string()).optional(),
-    especificacionesTecnicas: z.record(z.string(), z.string()).optional(),
+    especificacionesTecnicas: especificacionesSchema.optional(),
     precio: precioSchema.optional(),
     activo: z.boolean().optional(),
   })
@@ -145,7 +157,7 @@ export const obtenerProducto = asyncHandler(async (req: Request, res: Response) 
 export const crearProducto = asyncHandler(async (req: Request, res: Response) => {
   const parsed = crearProductoSchema.safeParse(req.body)
   if (!parsed.success) {
-    res.status(400).json({ error: 'Datos inválidos', detalle: z.flattenError(parsed.error) })
+    res.status(400).json({ error: mensajeDeValidacion(parsed.error), detalle: z.flattenError(parsed.error) })
     return
   }
   const producto = await catalogService.crearProducto(parsed.data)
@@ -158,7 +170,7 @@ export const crearProducto = asyncHandler(async (req: Request, res: Response) =>
 export const actualizarProducto = asyncHandler(async (req: Request, res: Response) => {
   const parsed = actualizarProductoSchema.safeParse(req.body)
   if (!parsed.success) {
-    res.status(400).json({ error: 'Datos inválidos', detalle: z.flattenError(parsed.error) })
+    res.status(400).json({ error: mensajeDeValidacion(parsed.error), detalle: z.flattenError(parsed.error) })
     return
   }
   const producto = await catalogService.actualizarProducto(req.params.id as string, parsed.data)
