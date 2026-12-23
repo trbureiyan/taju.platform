@@ -10,6 +10,7 @@ import {
   validarMomento,
   type Campos,
   type Errores,
+  medidaEnCm,
 } from '../lib/validarSolicitud'
 import type { Pedido, Producto } from '../types'
 
@@ -148,20 +149,12 @@ export function useSolicitud(producto: Producto | null) {
 
   // FormData porque van archivos - api.post normal serializa a JSON y no sirve aqui
   function armarSolicitud(producto: Producto): FormData {
-    // si eligio una dimension base, mandamos su valor numerico; si no, el que escribio a mano
-    let dimensionValor: number
-    if (esDimensionPersonalizada) {
-      dimensionValor = parseFloat(campos.dimensionCustom)
-    } else {
-      const base = producto.categoria.dimensionesBase.find((d) => d.etiqueta === campos.dimensionSeleccionada)
-      dimensionValor = base?.valor ?? 0
-    }
-
     const fd = new FormData()
     fd.append('productoId', producto._id)
     fd.append('categoriaId', producto.categoria._id)
     fd.append('descripcion', campos.descripcion)
-    fd.append('dimensionValor', String(dimensionValor))
+    // validarMomento ya comprobo esta misma medida antes de llegar aqui
+    fd.append('dimensionValor', String(medidaEnCm(campos, producto)))
     fd.append('esDimensionPersonalizada', String(esDimensionPersonalizada))
     fd.append('cantidad', campos.cantidad)
     fd.append('colores', campos.colores)

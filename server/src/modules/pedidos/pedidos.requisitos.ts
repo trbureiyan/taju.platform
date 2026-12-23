@@ -13,6 +13,29 @@ export const MENSAJE_FALTA_REFERENCIA = 'Adjunta una imagen de referencia. Sin v
 export const MENSAJE_FECHA_PASADA =
   'Esa fecha ya pasó. Elige una a partir de mañana, que es lo mínimo que necesitamos para producir.'
 
+// topes provisionales contra disparates (QA DEV-003), hasta que el taller diga la medida de cada maquina
+export const MEDIDA_MAXIMA_CM = 1000
+export const CANTIDAD_MAXIMA = 10_000
+export const MENSAJE_MEDIDA_MAXIMA =
+  'La medida admite hasta 1.000 cm. Si necesitas algo más grande, escríbenos por WhatsApp.'
+export const MENSAJE_CANTIDAD_MAXIMA =
+  'Desde aquí se piden hasta 10.000 unidades. Para más, escríbenos por WhatsApp.'
+export const MENSAJE_FECHA_LEJANA =
+  'Recibimos pedidos con fecha de hasta un año. Si es para más adelante, escríbenos por WhatsApp.'
+
+/**
+ * Primer instante que ya queda a mas de un año: el dia siguiente al aniversario de hoy, en Bogota. El 29 de
+ * febrero cumple año el 28. Espejo de ultimaFechaPermitida en client/src/lib/fechaDeseada.ts.
+ */
+export function limiteDeFecha(ahora: Date): Date {
+  const hoy = inicioDelDiaEnBogota(ahora)
+  const aniversario = new Date(hoy)
+  aniversario.setUTCFullYear(hoy.getUTCFullYear() + 1)
+  // el 29 de febrero se desborda al 1 de marzo: el dia 0 es el ultimo del mes anterior
+  if (aniversario.getUTCMonth() !== hoy.getUTCMonth()) aniversario.setUTCDate(0)
+  return new Date(aniversario.getTime() + DIA_MS)
+}
+
 /** Mensaje cuando la cantidad no llega al minimo del producto: que paso, por que y que hacer. */
 export function mensajeCantidadMinima(minimo: number): string {
   return `Este producto se pide desde ${minimo} unidades: el precio por escala solo aplica a partir de ahí. Sube la cantidad o escríbenos por WhatsApp si necesitas menos.`
@@ -53,6 +76,9 @@ export function faltantesDeSolicitud(datos: DatosDeSolicitud): string[] {
   // solo lo barato, sin calendario: la fecha deseada es un deseo, la real es fechaEntrega y la fija el taller
   if (datos.fechaDeseada && datos.fechaDeseada < inicioDelDiaEnBogota(datos.ahora ?? new Date())) {
     faltan.push(MENSAJE_FECHA_PASADA)
+  }
+  if (datos.fechaDeseada && datos.fechaDeseada >= limiteDeFecha(datos.ahora ?? new Date())) {
+    faltan.push(MENSAJE_FECHA_LEJANA)
   }
   if (datos.cantidad < datos.cantidadMinima) faltan.push(mensajeCantidadMinima(datos.cantidadMinima))
   return faltan

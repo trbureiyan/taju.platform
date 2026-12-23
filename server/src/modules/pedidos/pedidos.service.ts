@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import mongoose, { Types } from 'mongoose'
+import mongoose, { Types, type HydratedDocument } from 'mongoose'
 import { Pedido, type IPedido } from '../../models/Pedido.js'
 import { Categoria } from '../../models/Categoria.js'
 import { Producto } from '../../models/Producto.js'
@@ -8,7 +8,7 @@ import { IdempotenciaPedido } from '../../models/IdempotenciaPedido.js'
 import { subirImagen, eliminarImagen } from '../../lib/cloudinary.js'
 import { FLUJO_PEDIDO, type EstadoPedido, type Familia, type MedioPago, type MetodoEntrega, type TipoImagen } from '../../types/index.js'
 import { AppError } from '../../lib/errors.js'
-import { cantidadMinimaDe, faltantesDeSolicitud } from './pedidos.requisitos.js'
+import { cantidadMinimaDe, faltantesDeSolicitud, limiteDeFecha } from './pedidos.requisitos.js'
 
 // ─── Creacion ─────────────────────────────────────────────────────────────────
 
@@ -43,6 +43,20 @@ function claveIdempotencia(input: CrearPedidoInput): string {
   ]
   return createHash('sha256').update(JSON.stringify(partes)).digest('hex')
 }
+
+// un pedido cancelado deja de contar como duplicado y se puede volver a enviar sin esperar: el estado y la reserva
+// se confirman juntos o ninguno. connection.transaction y no session.withTransaction: si reintenta, devuelve el
+// documento a como estaba para que el save vuelva a escribirlo
+async function guardarCancelacion(pedido: HydratedDocument<IPedido>) {
+  await mongoose.connection.transaction(async (session) => {
+    await pedido.save({ session })
+    await IdempotenciaPedido.deleteMany({ pedido: pedido._id }, { session })
+  })
+}
+
+// el formulario del taller no maneja segundos: reenviar la fecha guardada no es cambiarla
+const mismoMinuto = (a: Date, b: Date | null | undefined) =>
+  !!b && Math.floor(a.getTime() / 60_000) === Math.floor(b.getTime() / 60_000)
 
 function esClaveDuplicada(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: number }).code === 11000
@@ -322,6 +336,12 @@ export async function registrarAcuerdo(pedidoId: string, cambios: CambiosAcuerdo
     throw new AppError(409, 'Este pedido ya está cerrado y no admite cambios')
   }
 
+  // solo se revisa una fecha nueva: un pedido ya vencido tiene que seguir editable
+  if (cambios.fechaEntrega && !mismoMinuto(cambios.fechaEntrega, pedido.fechaEntrega)) {
+    const ahora = new Date()
+    if (cambios.fechaEntrega < ahora) throw new AppError(400, 'La fecha acordada ya pasó.')
+    if (cambios.fechaEntrega >= limiteDeFecha(ahora)) throw new AppError(400, 'La fecha acordada no puede pasar de un año.')
+  }
   if (cambios.fechaEntrega !== undefined) pedido.fechaEntrega = cambios.fechaEntrega
   if (cambios.entrega) pedido.entrega = cambios.entrega
   // el anticipo lleva su propia fecha de registro: la plataforma deja constancia, no mueve dinero
@@ -396,7 +416,7 @@ export async function cancelarMiPedido(pedidoId: string, clienteId: string) {
     fecha: new Date(),
     actor: new Types.ObjectId(clienteId),
   })
-  await pedido.save()
+  await guardarCancelacion(pedido)
   return Pedido.findById(pedidoId, PROYECCION_SIN_ACTOR).lean()
 }
 
@@ -464,6 +484,7 @@ export async function updateEstado(
     actor: new Types.ObjectId(actorId),
   })
 
-  await pedido.save()
+  if (nuevoEstado === 'cancelado') await guardarCancelacion(pedido)
+  else await pedido.save()
   return Pedido.findById(pedidoId).populate('cliente', 'email').lean()
 }

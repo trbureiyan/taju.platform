@@ -3,6 +3,8 @@ import { api } from '../../lib/api'
 import type { MedioPago, MetodoEntrega, PedidoAdmin } from '../../types'
 import { ETIQUETAS_MEDIO_PAGO, MEDIOS_PAGO } from '../../types'
 import { codigoPedido, fechaConHora } from '../../lib/pedido'
+import { ultimaFechaPermitida } from '../../lib/fechaDeseada'
+import { leerPesos } from '../../lib/precioAdmin'
 import { isoDesdePartes, mensajeDeError, partesBogota } from '../../lib/pedidoAdmin'
 import { ANTICIPO_PORCENTAJE } from '../../lib/politicas'
 import { esDiaConServicio, horaEnPalabras, horasParaAcordar } from '../../lib/horario'
@@ -78,19 +80,25 @@ function FormularioAcuerdo({
     e.preventDefault()
     const nuevos: typeof errores = {}
     if (Boolean(fecha) !== Boolean(hora)) nuevos.fecha = 'Completa fecha y hora, o deja las dos vacías.'
-    if (monto && !(Number.isInteger(Number(monto)) && Number(monto) > 0)) {
-      nuevos.monto = 'El anticipo es un monto entero mayor a 0, sin puntos ni comas.'
+    // solo se revisa y se envia una fecha distinta: un pedido ya vencido tiene que seguir editable
+    const cambioFecha = fecha !== acordada.fecha || hora !== acordada.hora
+    if (cambioFecha && fecha && hora) {
+      if (new Date(isoDesdePartes(fecha, hora)) < new Date()) nuevos.fecha = 'Esa fecha y hora ya pasaron.'
+      else if (fecha > ultimaFechaPermitida(new Date())) nuevos.fecha = 'La fecha acordada no puede pasar de un año.'
+    }
+    const montoNuevo = monto.trim() ? leerPesos(monto) : null
+    if (monto.trim() && montoNuevo === null) {
+      nuevos.monto = 'Escribe el anticipo en pesos, sin decimales: un monto entero mayor a 0. Por ejemplo, 45.000.'
     }
     setErrores(nuevos)
     if (Object.keys(nuevos).length > 0) return
 
     const cuerpo: Record<string, unknown> = {
-      entrega: { metodo, detalle: metodo === 'domicilio' ? detalle : '' },
+      entrega: { metodo, detalle: metodo === 'domicilio' ? detalle.trim() : '' },
     }
-    if (fecha && hora) cuerpo.fechaEntrega = isoDesdePartes(fecha, hora)
+    if (cambioFecha && fecha && hora) cuerpo.fechaEntrega = isoDesdePartes(fecha, hora)
     else if (!fecha && !hora && pedido.fechaEntrega) cuerpo.fechaEntrega = null
     // solo se registra un anticipo nuevo o distinto: reenviar el mismo moveria su fecha de registro
-    const montoNuevo = monto ? Number(monto) : null
     if (montoNuevo !== null && (montoNuevo !== pedido.pago?.monto || medio !== pedido.pago?.medio)) {
       cuerpo.pago = { monto: montoNuevo, medio }
     }
@@ -151,9 +159,6 @@ function FormularioAcuerdo({
       <div className="grid grid-cols-2 gap-3">
         <Input
           label="Anticipo recibido"
-          type="number"
-          min="1"
-          step="1"
           inputMode="numeric"
           hint={`Lo habitual es el ${ANTICIPO_PORCENTAJE}% del valor acordado.`}
           value={monto}

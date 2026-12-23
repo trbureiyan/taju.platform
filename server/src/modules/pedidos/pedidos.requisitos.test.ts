@@ -7,6 +7,7 @@ import {
   MENSAJE_FALTA_FECHA,
   MENSAJE_FALTA_REFERENCIA,
   MENSAJE_FECHA_PASADA,
+  limiteDeFecha,
 } from './pedidos.requisitos.js'
 import { FAMILIAS } from '../../types/index.js'
 
@@ -73,5 +74,21 @@ describe('fecha deseada no pasada', () => {
   it('no valida el dia de la semana: un domingo se acepta (el servidor no lleva el calendario)', () => {
     // domingo 4 de octubre de 2026
     expect(faltantesDeSolicitud({ ...base, familia: 'papeleria', fechaDeseada: new Date('2026-10-04T15:00:00.000Z') })).toEqual([])
+  })
+})
+
+describe('limiteDeFecha: un año calendario en Bogota', () => {
+  // [ahora, ultimo dia admitido, primer dia que ya no]
+  it.each([
+    ['2028-02-29T15:00:00Z', '2029-02-28', '2029-03-01'],
+    ['2027-02-28T15:00:00Z', '2028-02-28', '2028-02-29'],
+    ['2026-12-31T15:00:00Z', '2027-12-31', '2028-01-01'],
+    ['2027-01-01T15:00:00Z', '2028-01-01', '2028-01-02'],
+    ['2027-01-01T04:59:59Z', '2027-12-31', '2028-01-01'],
+    ['2027-01-01T05:00:00Z', '2028-01-01', '2028-01-02'],
+  ])('el %s admite hasta %s y no %s', (ahora, ultimo, primero) => {
+    const limite = limiteDeFecha(new Date(ahora))
+    expect(limite.toISOString()).toBe(`${primero}T05:00:00.000Z`)
+    expect(new Date(`${ultimo}T23:59:59-05:00`) < limite).toBe(true)
   })
 })

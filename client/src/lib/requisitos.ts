@@ -10,6 +10,16 @@ export const MENSAJE_FALTA_REFERENCIA = 'Adjunta una imagen de referencia. Sin v
 export const MENSAJE_FECHA_PASADA =
   'Esa fecha ya pasó. Elige una a partir de mañana, que es lo mínimo que necesitamos para producir.'
 
+// espejo de los topes del servidor (provisionales, QA DEV-003)
+export const MEDIDA_MAXIMA_CM = 1000
+export const CANTIDAD_MAXIMA = 10_000
+export const MENSAJE_MEDIDA_MAXIMA =
+  'La medida admite hasta 1.000 cm. Si necesitas algo más grande, escríbenos por WhatsApp.'
+export const MENSAJE_CANTIDAD_MAXIMA =
+  'Desde aquí se piden hasta 10.000 unidades. Para más, escríbenos por WhatsApp.'
+export const MENSAJE_FECHA_LEJANA =
+  'Recibimos pedidos con fecha de hasta un año. Si es para más adelante, escríbenos por WhatsApp.'
+
 /** Espejo de mensajeCantidadMinima del servidor: que paso, por que y que hacer. */
 export function mensajeCantidadMinima(minimo: number): string {
   return `Este producto se pide desde ${minimo} unidades: el precio por escala solo aplica a partir de ahí. Sube la cantidad o escríbenos por WhatsApp si necesitas menos.`

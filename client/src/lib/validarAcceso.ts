@@ -1,6 +1,7 @@
 import { ErrorApi } from './api'
 
-// espejo de server/src/modules/auth/auth.controller.ts: nombre 2 a 120, correo válido, contraseña de 8 o más.
+// espejo de server/src/modules/auth/auth.controller.ts: nombre 2 a 120 con alguna letra, correo válido, contraseña de 8 o más
+// que no sea solo espacios.
 // Si el servidor cambia una regla, cambiarla aquí o el formulario acepta lo que el servidor rechaza.
 const NOMBRE_MIN = 2
 const NOMBRE_MAX = 120
@@ -19,6 +20,7 @@ export function validarNombre(valor: string): string | null {
   const nombre = valor.trim()
   if (nombre.length < NOMBRE_MIN) return 'Escribe tu nombre: así sabemos quién envía cada solicitud.'
   if (nombre.length > NOMBRE_MAX) return `Tu nombre es muy largo: usa máximo ${NOMBRE_MAX} caracteres.`
+  if (!/\p{L}/u.test(nombre)) return 'Tu nombre necesita al menos una letra.'
   return null
 }
 
@@ -35,7 +37,7 @@ export function validarCorreo(valor: string): string | null {
 }
 
 /**
- * Valida la contraseña al registrarse. No se recorta: los espacios cuentan.
+ * Valida la contraseña al registrarse. No se recorta: los espacios cuentan, pero no puede ser solo espacios.
  * @param valor - Contraseña escrita; mínimo `CONTRASENA_MIN` caracteres.
  * @returns El mensaje de error, o null si es válida.
  */
@@ -44,6 +46,7 @@ export function validarContrasena(valor: string): string | null {
   if (valor.length < CONTRASENA_MIN) {
     return `Tu contraseña necesita ${CONTRASENA_MIN} caracteres o más. Ahora tiene ${valor.length}.`
   }
+  if (!valor.trim()) return 'Tu contraseña no puede ser solo espacios. Puede llevarlos entre palabras.'
   return null
 }
 

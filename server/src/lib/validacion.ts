@@ -7,6 +7,8 @@ export const MENSAJES_VALIDACION = {
     'El nombre de una especificación no puede llevar punto, empezar por $ ni ser constructor, prototype o __proto__.',
   precio: 'El precio debe ser un número entero de pesos mayor que 0.',
   escalasRepetidas: 'Cada escala debe empezar en una cantidad distinta.',
+  nombreSinLetras: 'El nombre necesita al menos una letra.',
+  contrasenaEnBlanco: 'La contraseña no puede ser solo espacios.',
 } as const
 
 const PROPIOS = new Set<string>(Object.values(MENSAJES_VALIDACION))
