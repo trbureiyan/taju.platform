@@ -57,6 +57,17 @@ export function esMedidaPersonalizada(dimensionSeleccionada: string, producto: P
   return producto.categoria.dimensionesBase.length === 0 || dimensionSeleccionada === 'personalizada'
 }
 
+/**
+ * Medida en centimetros que se enviaria: la escrita o la de la tarjeta elegida. La usan la validacion y el envio.
+ * @returns NaN si no hay un numero que leer, incluida una tarjeta que la categoria ya no tiene.
+ */
+export function medidaEnCm(campos: Pick<Campos, 'dimensionSeleccionada' | 'dimensionCustom'>, producto: Producto): number {
+  if (esMedidaPersonalizada(campos.dimensionSeleccionada, producto)) {
+    return campos.dimensionCustom.trim() ? Number(campos.dimensionCustom) : Number.NaN
+  }
+  return producto.categoria.dimensionesBase.find((d) => d.etiqueta === campos.dimensionSeleccionada)?.valor ?? Number.NaN
+}
+
 export const MOMENTOS = [
   { numero: 1, titulo: 'Qué necesitas' },
   { numero: 2, titulo: 'Cómo lo imaginas' },
@@ -80,14 +91,16 @@ export function validarMomento(
 
   if (numero === 1) {
     const personalizada = esMedidaPersonalizada(campos.dimensionSeleccionada, producto)
-    if (!personalizada && !campos.dimensionSeleccionada) {
-      e.dimensionSeleccionada = MENSAJE_FALTA_MEDIDA
-    } else if (personalizada && !campos.dimensionCustom.trim()) {
+    const medida = medidaEnCm(campos, producto)
+    const campoMedida = personalizada ? 'dimensionCustom' : 'dimensionSeleccionada'
+    if (personalizada && !campos.dimensionCustom.trim()) {
       e.dimensionCustom = 'Nos falta la medida en centímetros. Sin ella no podemos calcular la proporción de tu pieza.'
-    } else if (personalizada && parseFloat(campos.dimensionCustom) <= 0) {
+    } else if (!personalizada && !(medida > 0)) {
+      e.dimensionSeleccionada = MENSAJE_FALTA_MEDIDA
+    } else if (!(medida > 0)) {
       e.dimensionCustom = 'Necesitamos una medida mayor a 0 para calcular tu pieza. Escríbela en centímetros.'
-    } else if (personalizada && parseFloat(campos.dimensionCustom) > MEDIDA_MAXIMA_CM) {
-      e.dimensionCustom = MENSAJE_MEDIDA_MAXIMA
+    } else if (medida > MEDIDA_MAXIMA_CM) {
+      e[campoMedida] = MENSAJE_MEDIDA_MAXIMA
     }
     const cantidad = Number(campos.cantidad)
     const minimo = cantidadMinimaDe(producto.precio)

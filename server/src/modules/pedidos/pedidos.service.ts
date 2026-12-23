@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import mongoose, { Types } from 'mongoose'
+import mongoose, { Types, type HydratedDocument } from 'mongoose'
 import { Pedido, type IPedido } from '../../models/Pedido.js'
 import { Categoria } from '../../models/Categoria.js'
 import { Producto } from '../../models/Producto.js'
@@ -44,9 +44,14 @@ function claveIdempotencia(input: CrearPedidoInput): string {
   return createHash('sha256').update(JSON.stringify(partes)).digest('hex')
 }
 
-// un pedido cancelado deja de contar como duplicado: el cliente puede volver a enviarlo sin esperar
-async function liberarReserva(pedidoId: Types.ObjectId) {
-  await IdempotenciaPedido.deleteMany({ pedido: pedidoId })
+// un pedido cancelado deja de contar como duplicado y se puede volver a enviar sin esperar: el estado y la reserva
+// se confirman juntos o ninguno. connection.transaction y no session.withTransaction: si reintenta, devuelve el
+// documento a como estaba para que el save vuelva a escribirlo
+async function guardarCancelacion(pedido: HydratedDocument<IPedido>) {
+  await mongoose.connection.transaction(async (session) => {
+    await pedido.save({ session })
+    await IdempotenciaPedido.deleteMany({ pedido: pedido._id }, { session })
+  })
 }
 
 // el formulario del taller no maneja segundos: reenviar la fecha guardada no es cambiarla
@@ -411,8 +416,7 @@ export async function cancelarMiPedido(pedidoId: string, clienteId: string) {
     fecha: new Date(),
     actor: new Types.ObjectId(clienteId),
   })
-  await pedido.save()
-  await liberarReserva(pedido._id)
+  await guardarCancelacion(pedido)
   return Pedido.findById(pedidoId, PROYECCION_SIN_ACTOR).lean()
 }
 
@@ -480,7 +484,7 @@ export async function updateEstado(
     actor: new Types.ObjectId(actorId),
   })
 
-  await pedido.save()
-  if (nuevoEstado === 'cancelado') await liberarReserva(pedido._id)
+  if (nuevoEstado === 'cancelado') await guardarCancelacion(pedido)
+  else await pedido.save()
   return Pedido.findById(pedidoId).populate('cliente', 'email').lean()
 }

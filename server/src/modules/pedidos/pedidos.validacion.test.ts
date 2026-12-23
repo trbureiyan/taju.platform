@@ -1,10 +1,12 @@
 import request from 'supertest'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import mongoose from 'mongoose'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { conectarMongoDePrueba, desconectarMongoDePrueba, limpiarColecciones } from '../../test/mongo.js'
 import { crearCatalogoYCliente, fechaFutura, inputPedido } from '../../test/fixtures.js'
 import { crearApp } from '../../app.js'
 import { signToken } from '../../lib/jwt.js'
 import { Pedido } from '../../models/Pedido.js'
+import { IdempotenciaPedido } from '../../models/IdempotenciaPedido.js'
 import { cancelarMiPedido, crearPedido, registrarAcuerdo, updateEstado } from './pedidos.service.js'
 
 const app = crearApp()
@@ -12,7 +14,10 @@ const ADMIN = '0123456789abcdef01234567'
 const token = (sub: string, rol: 'cliente' | 'administrador') => `Bearer ${signToken({ sub, email: 'a@taju.co', rol })}`
 
 beforeAll(conectarMongoDePrueba)
-afterEach(limpiarColecciones)
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await limpiarColecciones()
+})
 afterAll(desconectarMongoDePrueba)
 
 async function base() {
@@ -98,5 +103,63 @@ describe('registro', () => {
     expect(r.status).toBe(400)
     expect(r.body.error).toBe('La contraseña no puede ser solo espacios.')
     expect((await registrar('Ana', 'una frase larga')).status).toBe(201)
+  })
+})
+
+describe('cancelar y liberar la reserva van juntos', () => {
+  const caminos = [
+    ['el cliente', (id: string, clienteId: string) => cancelarMiPedido(id, clienteId)],
+    ['el taller', (id: string) => updateEstado(id, 'cancelado', ADMIN)],
+  ] as const
+
+  async function pedidoRecibido() {
+    const input = await base()
+    const pedido = await crearPedido(input)
+    return { input, id: String(pedido._id) }
+  }
+
+  it.each(caminos)('cancela %s: si no se puede liberar la reserva, la cancelacion se deshace', async (_quien, cancelar) => {
+    const { input, id } = await pedidoRecibido()
+    vi.spyOn(IdempotenciaPedido, 'deleteMany').mockRejectedValueOnce(new Error('sin conexion'))
+
+    await expect(cancelar(id, input.clienteId)).rejects.toThrow('sin conexion')
+
+    const guardado = await Pedido.findById(id)
+    expect(guardado!.estado).toBe('recibido')
+    expect(guardado!.historialEstados).toHaveLength(1)
+    expect(await IdempotenciaPedido.countDocuments()).toBe(1)
+
+    // al reintentar sale bien y el mismo pedido se puede volver a enviar
+    await cancelar(id, input.clienteId)
+    await expect(crearPedido(input)).resolves.toBeTruthy()
+  })
+
+  // la transaccion se reintenta sola: el documento tiene que volver a escribirse, no darse por guardado
+  it.each(caminos)('cancela %s: un fallo pasajero se reintenta y deja todo guardado', async (_quien, cancelar) => {
+    const { input, id } = await pedidoRecibido()
+    const pasajero = new mongoose.mongo.MongoServerError({ message: 'conflicto de escritura' })
+    pasajero.addErrorLabel('TransientTransactionError')
+    vi.spyOn(IdempotenciaPedido, 'deleteMany').mockRejectedValueOnce(pasajero)
+
+    await cancelar(id, input.clienteId)
+
+    const guardado = await Pedido.findById(id)
+    expect(guardado!.estado).toBe('cancelado')
+    expect(guardado!.historialEstados).toHaveLength(2)
+    expect(await IdempotenciaPedido.countDocuments()).toBe(0)
+  })
+
+  it.each(caminos)('cancela %s: si el pedido cambio entretanto, no se cancela ni se libera', async (_quien, cancelar) => {
+    const { input, id } = await pedidoRecibido()
+    const save = Pedido.prototype.save
+    vi.spyOn(Pedido.prototype, 'save').mockImplementationOnce(async function (this: InstanceType<typeof Pedido>, ...args) {
+      await Pedido.collection.updateOne({ _id: this._id }, { $inc: { __v: 1 } })
+      return save.apply(this, args)
+    })
+
+    await expect(cancelar(id, input.clienteId)).rejects.toBeInstanceOf(mongoose.Error.VersionError)
+
+    expect((await Pedido.findById(id))!.estado).toBe('recibido')
+    expect(await IdempotenciaPedido.countDocuments()).toBe(1)
   })
 })

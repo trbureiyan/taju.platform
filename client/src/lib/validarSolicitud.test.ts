@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { CAMPOS_INICIALES, esMedidaPersonalizada, MENSAJE_FALTA_MEDIDA, validarMomento, type Campos } from './validarSolicitud'
-import { mensajeCantidadMinima, MENSAJE_FALTA_REFERENCIA } from './requisitos'
+import { mensajeCantidadMinima, MENSAJE_FALTA_REFERENCIA, MENSAJE_MEDIDA_MAXIMA } from './requisitos'
 import type { Producto } from '../types'
 
 const producto: Producto = {
@@ -157,5 +157,37 @@ describe('momento 3: cuando y donde', () => {
   it('acepta el celular con espacios, guiones o +57 y rechaza uno incompleto', () => {
     expect(validarMomento(3, { ...completos, telefono: '+57 319-245-2842' }, [], producto, lunes).telefono).toBeUndefined()
     expect(validarMomento(3, { ...completos, telefono: '319 245' }, [], producto, lunes).telefono).toMatch(/10 dígitos/)
+  })
+})
+
+describe('tope de medida, sugerida o escrita', () => {
+  const conTarjeta = (valor: number): Producto => ({
+    ...producto,
+    categoria: { ...producto.categoria, dimensionesBase: [{ etiqueta: 'Gigante', valor, unidad: 'cm' }] },
+  })
+  const validar = (campos: Partial<Campos>, p: Producto) => validarMomento(1, { ...completos, ...campos }, [], p, lunes)
+
+  it('acepta 1000 cm y rechaza 1001 en una medida sugerida', () => {
+    expect(validar({ dimensionSeleccionada: 'Gigante' }, conTarjeta(1000))).toEqual({})
+    expect(validar({ dimensionSeleccionada: 'Gigante' }, conTarjeta(1001))).toEqual({
+      dimensionSeleccionada: MENSAJE_MEDIDA_MAXIMA,
+    })
+  })
+
+  it('acepta 1000 cm y rechaza 1001 en una medida escrita', () => {
+    const otra = { dimensionSeleccionada: 'personalizada' }
+    expect(validar({ ...otra, dimensionCustom: '1000' }, conTarjeta(10))).toEqual({})
+    expect(validar({ ...otra, dimensionCustom: '1001' }, conTarjeta(10))).toEqual({ dimensionCustom: MENSAJE_MEDIDA_MAXIMA })
+  })
+
+  it('si la medida elegida ya no existe en la categoria, pide elegir de nuevo', () => {
+    expect(validar({ dimensionSeleccionada: 'Retirada' }, conTarjeta(10))).toEqual({
+      dimensionSeleccionada: MENSAJE_FALTA_MEDIDA,
+    })
+  })
+
+  it('una medida que no es un numero no pasa', () => {
+    expect(validar({ dimensionSeleccionada: 'personalizada', dimensionCustom: 'mucho' }, conTarjeta(10)).dimensionCustom).toMatch(/mayor a 0/)
+    expect(validar({ dimensionSeleccionada: 'Gigante' }, conTarjeta(Number.NaN)).dimensionSeleccionada).toBe(MENSAJE_FALTA_MEDIDA)
   })
 })

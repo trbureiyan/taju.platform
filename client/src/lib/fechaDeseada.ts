@@ -1,10 +1,14 @@
 import { esDiaConServicio, explicarDiaSinServicio, fechaEnPalabras, primerDiaDisponible } from './horario'
 import { MENSAJE_FALTA_FECHA, MENSAJE_FECHA_LEJANA } from './requisitos'
 
-/** Ultimo dia que se puede pedir o acordar: hoy en Bogota mas un año, como `YYYY-MM-DD`. */
+/**
+ * Ultimo dia que se puede pedir o acordar: hoy en Bogota mas un año, como `YYYY-MM-DD`. El 29 de febrero cumple
+ * año el 28. Espejo de limiteDeFecha en server/src/modules/pedidos/pedidos.requisitos.ts.
+ */
 export function ultimaFechaPermitida(ahora: Date): string {
   const hoy = new Date(ahora.getTime() - 5 * 3_600_000).toISOString().slice(0, 10)
-  return `${Number(hoy.slice(0, 4)) + 1}${hoy.slice(4)}`
+  const mesYDia = hoy.slice(4) === '-02-29' ? '-02-28' : hoy.slice(4)
+  return `${Number(hoy.slice(0, 4)) + 1}${mesYDia}`
 }
 
 /**

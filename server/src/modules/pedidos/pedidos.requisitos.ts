@@ -23,12 +23,17 @@ export const MENSAJE_CANTIDAD_MAXIMA =
 export const MENSAJE_FECHA_LEJANA =
   'Recibimos pedidos con fecha de hasta un año. Si es para más adelante, escríbenos por WhatsApp.'
 
-/** Primer instante que ya queda a mas de un año: el dia siguiente al aniversario de hoy, en Bogota. */
+/**
+ * Primer instante que ya queda a mas de un año: el dia siguiente al aniversario de hoy, en Bogota. El 29 de
+ * febrero cumple año el 28. Espejo de ultimaFechaPermitida en client/src/lib/fechaDeseada.ts.
+ */
 export function limiteDeFecha(ahora: Date): Date {
-  const limite = inicioDelDiaEnBogota(ahora)
-  limite.setUTCFullYear(limite.getUTCFullYear() + 1)
-  limite.setUTCDate(limite.getUTCDate() + 1)
-  return limite
+  const hoy = inicioDelDiaEnBogota(ahora)
+  const aniversario = new Date(hoy)
+  aniversario.setUTCFullYear(hoy.getUTCFullYear() + 1)
+  // el 29 de febrero se desborda al 1 de marzo: el dia 0 es el ultimo del mes anterior
+  if (aniversario.getUTCMonth() !== hoy.getUTCMonth()) aniversario.setUTCDate(0)
+  return new Date(aniversario.getTime() + DIA_MS)
 }
 
 /** Mensaje cuando la cantidad no llega al minimo del producto: que paso, por que y que hacer. */
