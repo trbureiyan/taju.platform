@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AcuerdoDialog } from './AcuerdoDialog'
@@ -14,7 +14,15 @@ vi.mock('../../lib/api', async (original) => {
 })
 const patchMock = vi.mocked(api.patch)
 
-afterEach(() => vi.clearAllMocks())
+// reloj fijo (solo la fecha) para que las fechas acordadas de estas pruebas sigan siendo futuras
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-09-28T12:00:00-05:00'))
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.clearAllMocks()
+})
 
 function renderizar(p: PedidoAdmin) {
   const onGuardado = vi.fn()
@@ -77,6 +85,52 @@ describe('AcuerdoDialog', () => {
 
     expect(screen.getByLabelText('Anticipo recibido')).toHaveAccessibleDescription(/monto entero mayor a 0/i)
     expect(patchMock).not.toHaveBeenCalled()
+  })
+
+  it.each(['@', '45,5', '0'])('un anticipo "%s" se avisa en vez de descartarse', async (texto) => {
+    renderizar(pedidoAdmin({}))
+
+    await userEvent.type(screen.getByLabelText('Anticipo recibido'), texto)
+    await guardar()
+
+    expect(screen.getByLabelText('Anticipo recibido')).toHaveAccessibleDescription(/monto entero mayor a 0/i)
+    expect(patchMock).not.toHaveBeenCalled()
+  })
+
+  it('lee el punto del anticipo como separador de miles', async () => {
+    patchMock.mockResolvedValueOnce(pedidoAdmin({}))
+    renderizar(pedidoAdmin({}))
+
+    await userEvent.type(screen.getByLabelText('Anticipo recibido'), '45.000')
+    await guardar()
+
+    await waitFor(() => expect(patchMock).toHaveBeenCalled())
+    expect(patchMock.mock.calls[0][1]).toMatchObject({ pago: { monto: 45000 } })
+  })
+
+  it.each([
+    ['2026-09-27', /ya pasaron/],
+    ['2027-10-05', /de un año/],
+  ])('no envia una fecha acordada nueva fuera de rango: %s', async (fecha, mensaje) => {
+    renderizar(pedidoAdmin({}))
+
+    fireEvent.change(screen.getByLabelText('Fecha acordada'), { target: { value: fecha } })
+    await userEvent.selectOptions(screen.getByLabelText('Hora acordada'), '10:00')
+    await guardar()
+
+    expect(screen.getByLabelText('Fecha acordada')).toHaveAccessibleDescription(mensaje)
+    expect(patchMock).not.toHaveBeenCalled()
+  })
+
+  it('un pedido vencido se puede editar: la fecha que no cambia no se reenvia', async () => {
+    patchMock.mockResolvedValueOnce(pedidoAdmin({}))
+    renderizar(pedidoAdmin({ fechaEntrega: '2026-09-21T15:00:00.000Z' }))
+
+    await userEvent.type(screen.getByLabelText('Anticipo recibido'), '50000')
+    await guardar()
+
+    await waitFor(() => expect(patchMock).toHaveBeenCalled())
+    expect(patchMock.mock.calls[0][1]).not.toHaveProperty('fechaEntrega')
   })
 
   it('limita la direccion a 200 caracteres, lo que acepta el servidor', async () => {

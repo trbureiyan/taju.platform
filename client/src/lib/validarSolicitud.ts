@@ -3,7 +3,11 @@ import { horasDeEntrega } from './horario'
 import { validarFechaDeseada } from './fechaDeseada'
 import {
   cantidadMinimaDe,
+  CANTIDAD_MAXIMA,
   exigeReferencia,
+  MEDIDA_MAXIMA_CM,
+  MENSAJE_CANTIDAD_MAXIMA,
+  MENSAJE_MEDIDA_MAXIMA,
   MENSAJE_CELULAR,
   MENSAJE_FALTA_REFERENCIA,
   mensajeCantidadMinima,
@@ -82,6 +86,8 @@ export function validarMomento(
       e.dimensionCustom = 'Nos falta la medida en centímetros. Sin ella no podemos calcular la proporción de tu pieza.'
     } else if (personalizada && parseFloat(campos.dimensionCustom) <= 0) {
       e.dimensionCustom = 'Necesitamos una medida mayor a 0 para calcular tu pieza. Escríbela en centímetros.'
+    } else if (personalizada && parseFloat(campos.dimensionCustom) > MEDIDA_MAXIMA_CM) {
+      e.dimensionCustom = MENSAJE_MEDIDA_MAXIMA
     }
     const cantidad = Number(campos.cantidad)
     const minimo = cantidadMinimaDe(producto.precio)
@@ -91,6 +97,8 @@ export function validarMomento(
       e.cantidad = 'Necesitamos al menos 1 pieza para cotizar tu pedido. Escribe cuántas quieres.'
     } else if (cantidad < minimo) {
       e.cantidad = mensajeCantidadMinima(minimo)
+    } else if (cantidad > CANTIDAD_MAXIMA) {
+      e.cantidad = MENSAJE_CANTIDAD_MAXIMA
     }
     if (!campos.colores.trim()) e.colores = 'Indica los colores que quieres. Los necesitamos para cotizar y producir.'
     if (!campos.materiales.trim()) {

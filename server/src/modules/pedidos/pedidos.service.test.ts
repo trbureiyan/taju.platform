@@ -60,7 +60,7 @@ describe('updateEstado', () => {
       { _id: id },
       {
         contactadoEn: new Date(),
-        fechaEntrega: new Date('2026-12-12T17:00:00.000Z'),
+        fechaEntrega: fechaFutura(10),
         pago: { monto: 50000, medio: 'nequi', registradoEn: new Date() },
       },
     )
@@ -71,7 +71,7 @@ describe('updateEstado', () => {
 
     await marcarContactado(id, admin) // recibido -> en_revision en un solo gesto
     await registrarAcuerdo(id, {
-      fechaEntrega: new Date('2026-12-12T17:00:00.000Z'),
+      fechaEntrega: fechaFutura(10),
       pago: { monto: 50000, medio: 'nequi' },
     })
     for (const estado of FLUJO_PEDIDO.slice(2)) {
@@ -601,7 +601,7 @@ describe('compuertas de updateEstado', () => {
 
   it('un domicilio sin direccion no se confirma', async () => {
     const id = await solicitudEn('en_revision', { entregaMetodo: 'domicilio', entregaDetalle: '' })
-    await registrarAcuerdo(id, { fechaEntrega: new Date('2026-12-12T17:00:00.000Z') })
+    await registrarAcuerdo(id, { fechaEntrega: fechaFutura(10) })
     await Pedido.updateOne({ _id: id }, { contactadoEn: new Date() })
 
     const error = await errorDe(updateEstado(id, 'confirmado', admin))
@@ -613,7 +613,7 @@ describe('compuertas de updateEstado', () => {
   it('confirma cuando hay contacto, fecha acordada y entrega', async () => {
     const id = await solicitudEn('en_revision')
     await marcarContactado(id, admin)
-    await registrarAcuerdo(id, { fechaEntrega: new Date('2026-12-12T17:00:00.000Z') })
+    await registrarAcuerdo(id, { fechaEntrega: fechaFutura(10) })
 
     await updateEstado(id, 'confirmado', admin)
 
@@ -623,7 +623,9 @@ describe('compuertas de updateEstado', () => {
   it('la fecha de entrega acordada no se valida contra el calendario: un domingo confirma', async () => {
     const id = await solicitudEn('en_revision')
     await Pedido.updateOne({ _id: id }, { contactadoEn: new Date() })
-    await registrarAcuerdo(id, { fechaEntrega: new Date('2030-01-06T15:00:00.000Z') })
+    const domingo = fechaFutura(7)
+    domingo.setUTCDate(domingo.getUTCDate() + ((7 - domingo.getUTCDay()) % 7))
+    await registrarAcuerdo(id, { fechaEntrega: domingo })
     const confirmado = await updateEstado(id, 'confirmado', admin)
     expect(confirmado!.estado).toBe('confirmado')
   })
@@ -688,6 +690,8 @@ describe('marcarContactado', () => {
 })
 
 describe('registrarAcuerdo', () => {
+  const acordada = fechaFutura(12)
+
   async function recien() {
     const { input } = await pedidoBase()
     return (await crearPedido(input)).id as string
@@ -697,13 +701,13 @@ describe('registrarAcuerdo', () => {
     const id = await recien()
 
     await registrarAcuerdo(id, {
-      fechaEntrega: new Date('2026-12-14T15:00:00.000Z'),
+      fechaEntrega: acordada,
       entrega: { metodo: 'domicilio', detalle: 'Cra 5 # 10-20' },
       pago: { monto: 50000, medio: 'bancolombia' },
     })
 
     const pedido = await Pedido.findById(id).lean()
-    expect(pedido!.fechaEntrega!.toISOString()).toBe('2026-12-14T15:00:00.000Z')
+    expect(pedido!.fechaEntrega!.toISOString()).toBe(acordada.toISOString())
     expect(pedido!.entrega).toEqual({ metodo: 'domicilio', detalle: 'Cra 5 # 10-20' })
     expect(pedido!.pago).toMatchObject({ monto: 50000, medio: 'bancolombia' })
     expect(pedido!.pago!.registradoEn).toBeInstanceOf(Date)
@@ -711,7 +715,7 @@ describe('registrarAcuerdo', () => {
 
   it('null en fechaEntrega la borra y omitirla no la toca', async () => {
     const id = await recien()
-    await registrarAcuerdo(id, { fechaEntrega: new Date('2026-12-14T15:00:00.000Z') })
+    await registrarAcuerdo(id, { fechaEntrega: acordada })
 
     await registrarAcuerdo(id, { pago: { monto: 1000, medio: 'efectivo' } })
     expect((await Pedido.findById(id).lean())!.fechaEntrega).not.toBeNull()
@@ -763,12 +767,12 @@ describe('registrarAcuerdo', () => {
       const id = await confirmado()
 
       await registrarAcuerdo(id, {
-        fechaEntrega: new Date('2026-12-19T17:00:00.000Z'),
+        fechaEntrega: acordada,
         entrega: { metodo: 'domicilio', detalle: 'Cra 5 # 10-20' },
       })
 
       const pedido = (await Pedido.findById(id).lean())!
-      expect(pedido.fechaEntrega!.toISOString()).toBe('2026-12-19T17:00:00.000Z')
+      expect(pedido.fechaEntrega!.toISOString()).toBe(acordada.toISOString())
       expect(pedido.entrega).toEqual({ metodo: 'domicilio', detalle: 'Cra 5 # 10-20' })
     })
   })

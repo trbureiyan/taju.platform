@@ -3,6 +3,7 @@ import { z } from 'zod'
 import * as pedidosService from './pedidos.service.js'
 import { ESTADOS_PEDIDO, MEDIOS_PAGO, METODOS_ENTREGA } from '../../types/index.js'
 import { asyncHandler } from '../../lib/errors.js'
+import { CANTIDAD_MAXIMA, MEDIDA_MAXIMA_CM, MENSAJE_CANTIDAD_MAXIMA, MENSAJE_MEDIDA_MAXIMA } from './pedidos.requisitos.js'
 
 // ─── Cliente ──────────────────────────────────────────────────────────────────
 
@@ -15,13 +16,17 @@ const crearPedidoSchema = z.object({
   categoriaId: z.string().min(1, 'Categoría requerida'),
   descripcion: z
     .string()
+    .trim()
     .min(1, 'Cuéntanos qué necesitas. Con eso podemos cotizarlo.')
     .max(500, 'La descripción admite hasta 500 caracteres. Deja lo esencial y el resto lo hablamos por WhatsApp.'),
-  dimensionValor: z.coerce.number().positive('El valor de dimensión debe ser mayor a 0'),
+  dimensionValor: z.coerce
+    .number()
+    .positive('El valor de dimensión debe ser mayor a 0')
+    .max(MEDIDA_MAXIMA_CM, MENSAJE_MEDIDA_MAXIMA),
   esDimensionPersonalizada: booleanoTexto,
-  cantidad: z.coerce.number().int().min(1, 'La cantidad mínima es 1'),
-  colores: z.string().min(1, 'Indica los colores que quieres').max(200, 'Los colores admiten hasta 200 caracteres.'),
-  materiales: z.string().min(1, 'Indica el material o para qué lo usarás').max(200, 'El material admite hasta 200 caracteres.'),
+  cantidad: z.coerce.number().int().min(1, 'La cantidad mínima es 1').max(CANTIDAD_MAXIMA, MENSAJE_CANTIDAD_MAXIMA),
+  colores: z.string().trim().min(1, 'Indica los colores que quieres').max(200, 'Los colores admiten hasta 200 caracteres.'),
+  materiales: z.string().trim().min(1, 'Indica el material o para qué lo usarás').max(200, 'El material admite hasta 200 caracteres.'),
   telefono: z
     .string()
     .trim()

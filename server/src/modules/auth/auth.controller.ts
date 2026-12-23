@@ -2,14 +2,15 @@ import type { NextFunction, Request, Response } from 'express'
 import { z } from 'zod'
 import * as authService from './auth.service.js'
 import { AppError } from '../../lib/errors.js'
-import { mensajeDeValidacion, nombreObligatorio } from '../../lib/validacion.js'
+import { MENSAJES_VALIDACION, mensajeDeValidacion, nombreObligatorio } from '../../lib/validacion.js'
 
 // min(8) en registro, min(1) en login - login no valida fuerza de clave, solo que venga algo;
 // el registro exige aceptaDatos: true (Ley 1581)
 const registrarSchema = z.object({
-  nombre: nombreObligatorio,
+  nombre: nombreObligatorio.regex(/\p{L}/u, MENSAJES_VALIDACION.nombreSinLetras),
   email: z.string().email(),
-  password: z.string().min(8),
+  // los espacios cuentan (NIST 800-63B), pero no una contraseña hecha solo de ellos
+  password: z.string().min(8).refine((p) => p.trim().length > 0, MENSAJES_VALIDACION.contrasenaEnBlanco),
   // literal true: ni ausente, ni "true", ni 1; la versión y la fecha las sella el servidor
   aceptaDatos: z.literal(true),
 })

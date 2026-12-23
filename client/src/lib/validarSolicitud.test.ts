@@ -86,6 +86,14 @@ describe('momento 1: que necesitas', () => {
     expect(validarMomento(1, { ...completos, cantidad }, [], producto, lunes).cantidad).toMatch(mensaje)
   })
 
+  it('topa la medida y la cantidad para frenar disparates', () => {
+    const campos = { ...completos, dimensionSeleccionada: 'personalizada', dimensionCustom: '1e31', cantidad: '10001' }
+    const e = validarMomento(1, campos, [], producto, lunes)
+
+    expect(e.dimensionCustom).toMatch(/1\.000 cm/)
+    expect(e.cantidad).toMatch(/10\.000 unidades/)
+  })
+
   it('pide colores y materiales', () => {
     const e = validarMomento(1, { ...completos, colores: ' ', materiales: '' }, [], producto, lunes)
     expect(e.colores).toBeDefined()

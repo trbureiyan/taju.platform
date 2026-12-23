@@ -23,6 +23,12 @@ describe('validarFechaDeseada', () => {
     expect(validarFechaDeseada('2026-10-12', sabadoEnLaTarde)).toMatch(/festivo y el taller está cerrado/)
   })
 
+  it('no admite una fecha a mas de un año', () => {
+    expect(validarFechaDeseada('2027-10-02', sabadoEnLaTarde)).toBeNull()
+    expect(validarFechaDeseada('2027-10-05', sabadoEnLaTarde)).toMatch(/hasta un año/)
+    expect(validarFechaDeseada('9999-01-04', sabadoEnLaTarde)).toMatch(/hasta un año/)
+  })
+
   it('un dia con servicio a partir del minimo es valido', () => {
     expect(validarFechaDeseada('2026-10-05', sabadoEnLaTarde)).toBeNull()
     expect(validarFechaDeseada('2026-10-10', sabadoEnLaTarde)).toBeNull() // sabado

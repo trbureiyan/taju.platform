@@ -1,10 +1,8 @@
 import { useId, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { esDiaConServicio, fechaEnPalabras, primerDiaDisponible } from '../../lib/horario'
+import { ultimaFechaPermitida } from '../../lib/fechaDeseada'
 
-// [DECISION] hasta un año adelante: un pedido para más allá casi siempre se habla por WhatsApp. Cambiar el tope es
-// tocar esta constante.
-const MESES_ADELANTE = 12
 const DIAS_SEMANA = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom']
 
 function iso(anio: number, mes: number, dia: number): string {
@@ -35,6 +33,8 @@ export function CalendarioMes({ valor, onCambio, ahora }: CalendarioMesProps) {
   const idTitulo = useId()
   const minimo = primerDiaDisponible(ahora ?? new Date())
   const mesMinimo = mesDe(minimo)
+  // [DECISION] hasta un año adelante: un pedido para más allá casi siempre se habla por WhatsApp
+  const maximo = ultimaFechaPermitida(ahora ?? new Date())
   const [vista, setVista] = useState(mesDe(valor && valor >= minimo ? valor : minimo))
 
   const anio = Math.floor(vista / 12)
@@ -57,7 +57,7 @@ export function CalendarioMes({ valor, onCambio, ahora }: CalendarioMesProps) {
         <p id={idTitulo} aria-live="polite" className="text-base font-medium capitalize text-texto-principal">
           {titulo}
         </p>
-        <button type="button" aria-label="Mes siguiente" disabled={vista >= mesMinimo + MESES_ADELANTE} onClick={() => setVista(vista + 1)} className={BOTON_NAV}>
+        <button type="button" aria-label="Mes siguiente" disabled={vista >= mesDe(maximo)} onClick={() => setVista(vista + 1)} className={BOTON_NAV}>
           <ChevronRight aria-hidden="true" size={20} />
         </button>
       </div>
@@ -75,7 +75,7 @@ export function CalendarioMes({ valor, onCambio, ahora }: CalendarioMesProps) {
           ))}
           {Array.from({ length: totalDias }, (_, i) => {
             const fecha = iso(anio, mes, i + 1)
-            const disponible = fecha >= minimo && esDiaConServicio(fecha)
+            const disponible = fecha >= minimo && fecha <= maximo && esDiaConServicio(fecha)
             const elegido = fecha === valor
             return (
               <span key={fecha} role="gridcell" className="flex justify-center">
