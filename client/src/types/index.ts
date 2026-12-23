@@ -139,7 +139,8 @@ export interface Pedido {
 
 // en el panel de admin el pedido siempre viene con el cliente populado, nunca solo el id
 export type PedidoAdmin = Omit<Pedido, 'cliente'> & {
-  cliente: { _id: string; email: string }
+  // null cuando la cuenta se borro (supresion de datos): el nombre y el celular viven en el pedido
+  cliente: { _id: string; email: string } | null
 }
 
 // ─── Presentacion ─────────────────────────────────────────────────────────────

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { MessageCircle } from 'lucide-react'
 import { api } from '../../lib/api'
+import { POR_PAGINA_CERRADOS, cargarActivos, cargarCerrados, sinRepetidos } from '../../lib/listadoPedidos'
 import type { PedidoAdmin } from '../../types'
 import { CLASES_ESTADO, ETIQUETAS_ESTADO, ETIQUETAS_MEDIO_PAGO } from '../../types'
 import { Button } from '../../components/ui/Button'
@@ -40,15 +41,34 @@ export function AdminPedidosPage() {
   const [acuerdoDe, setAcuerdoDe] = useState<PedidoAdmin | null>(null)
   const [confirmacion, setConfirmacion] = useState<Confirmacion | null>(null)
   const [filtro, setFiltro] = useState<Filtro>('todos')
+  // pagina de cerrados que toca pedir; null cuando ya no quedan
+  const [paginaCerrados, setPaginaCerrados] = useState<number | null>(null)
+  const [cargandoCerrados, setCargandoCerrados] = useState(false)
   const { avisar } = useSnackbar()
 
   useEffect(() => {
-    api
-      .get<PedidoAdmin[]>('/pedidos')
-      .then((crudos) => setPedidos(crudos.map(normalizarPedido)))
+    Promise.all([cargarActivos(), cargarCerrados(1)])
+      .then(([activos, cerrados]) => {
+        setPedidos(sinRepetidos([...activos, ...cerrados]))
+        setPaginaCerrados(cerrados.length === POR_PAGINA_CERRADOS ? 2 : null)
+      })
       .catch(() => setError(ERROR_CARGA))
       .finally(() => setCargando(false))
   }, [])
+
+  async function cargarMas() {
+    if (paginaCerrados === null) return
+    setCargandoCerrados(true)
+    try {
+      const lote = await cargarCerrados(paginaCerrados)
+      setPedidos((prev) => sinRepetidos([...prev, ...lote]))
+      setPaginaCerrados(lote.length === POR_PAGINA_CERRADOS ? paginaCerrados + 1 : null)
+    } catch {
+      avisar(ERROR_CARGA, { tono: 'error' })
+    } finally {
+      setCargandoCerrados(false)
+    }
+  }
 
   function reemplazarFila(actualizado: PedidoAdmin) {
     setPedidos((prev) => prev.map((p) => (p._id === actualizado._id ? normalizarPedido(actualizado) : p)))
@@ -306,6 +326,14 @@ export function AdminPedidosPage() {
               </tbody>
             </table>
           </div>
+
+          {filtro === 'todos' && paginaCerrados !== null && (
+            <div className="mt-4 flex justify-center">
+              <Button variante="secundario" disabled={cargandoCerrados} onClick={cargarMas}>
+                {cargandoCerrados ? 'Cargando…' : 'Cargar más pedidos cerrados'}
+              </Button>
+            </div>
+          )}
         </>
       )}
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AdminPedidosPage } from './AdminPedidosPage'
@@ -13,6 +13,10 @@ vi.mock('../../lib/api', async (original) => {
   return { ...real, api: { get: vi.fn(), patch: vi.fn(), post: vi.fn() } }
 })
 
+// cada prueba encola la respuesta de los activos; la de los cerrados cae aqui, vacia
+beforeEach(() => {
+  vi.mocked(api.get).mockResolvedValue([])
+})
 afterEach(() => vi.clearAllMocks())
 
 function renderizar() {
@@ -194,5 +198,38 @@ describe('AdminPedidosPage', () => {
     expect(screen.queryByRole('button', { name: 'Ya le escribí' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Registrar acuerdo' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Cancelar pedido' })).not.toBeInTheDocument()
+  })
+
+  describe('activos y cerrados', () => {
+    function servidor(activos: unknown[], cerrados: unknown[][]) {
+      vi.mocked(api.get).mockImplementation(async (ruta: string) => {
+        const consulta = new URLSearchParams(ruta.split('?')[1])
+        if (consulta.get('grupo') === 'activos') return activos as never
+        return (cerrados[Number(consulta.get('pagina')) - 1] ?? []) as never
+      })
+    }
+
+    const entregados = (desde: number, n: number) =>
+      Array.from({ length: n }, (_, i) => pedidoAdmin({ _id: `c${desde + i}`, estado: 'entregado' }))
+
+    it('los cerrados se cargan por paginas, sin repetir filas', async () => {
+      // la segunda pagina repite uno: un pedido que se cerro entre tanto corre las paginas
+      servidor([pedidoAdmin({ _id: 'activo', estado: 'recibido' })], [entregados(0, 50), entregados(49, 2)])
+      renderizar()
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Cargar más pedidos cerrados' }))
+
+      await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(1 + 1 + 51))
+      expect(screen.queryByRole('button', { name: 'Cargar más pedidos cerrados' })).not.toBeInTheDocument()
+      expect(api.get).toHaveBeenCalledWith('/pedidos?grupo=cerrados&limite=50&pagina=2')
+    })
+
+    it('sin mas paginas no ofrece cargar, y el contador sale de todos los activos', async () => {
+      servidor([pedidoAdmin({ _id: 'activo', estado: 'recibido' })], [entregados(0, 2)])
+      renderizar()
+
+      expect(await screen.findByRole('button', { name: 'Sin contactar (1)' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Cargar más pedidos cerrados' })).not.toBeInTheDocument()
+    })
   })
 })
