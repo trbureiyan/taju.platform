@@ -110,8 +110,8 @@ export const marcarContactado = asyncHandler(async (req: Request, res: Response)
 
 /**
  * GET /api/pedidos — panel de taller (requiere rol administrador).
- * Query params opcionales: ?limite=N (entero positivo, default 50, max 100) y ?pagina=N (entero positivo, default 1).
- * Valores no enteros o negativos se ignoran y se usan los defaults.
+ * Query params opcionales: ?limite=N (entero positivo, default 50, max 100), ?pagina=N (entero positivo, default 1)
+ * y ?grupo=activos|cerrados. Valores no válidos se ignoran y se usan los defaults.
  */
 export const getAllPedidos = asyncHandler(async (req: Request, res: Response) => {
   // parseInt rechaza floats y strings con letras; typeof protege contra arrays de query (?limite=1&limite=2)
@@ -124,7 +124,12 @@ export const getAllPedidos = asyncHandler(async (req: Request, res: Response) =>
     res.json([])
     return
   }
-  const pedidos = await pedidosService.getAllPedidos(limite, pagina)
+  const { grupo } = req.query
+  const pedidos = await pedidosService.getAllPedidos(
+    limite,
+    pagina,
+    grupo === 'activos' || grupo === 'cerrados' ? grupo : undefined,
+  )
   res.json(pedidos)
 })
 

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
-import { api } from '../../lib/api'
+import { cargarActivos } from '../../lib/listadoPedidos'
+import { codigoPedido } from '../../lib/pedido'
 import type { PedidoAdmin } from '../../types'
 import { ETIQUETAS_ESTADO, CLASES_ESTADO } from '../../types'
 
@@ -36,15 +37,15 @@ export function AdminCalendarioPage() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    api
-      .get<PedidoAdmin[]>('/pedidos')
+    cargarActivos()
       .then(setPedidos)
       // texto propio y no el del server o la red: un TypeError de fetch no le dice nada al taller
       .catch(() => setError('No pudimos cargar los pedidos. Recarga la página para intentar de nuevo.'))
       .finally(() => setCargando(false))
   }, [])
 
-  // entregados y cancelados ya no compiten por espacio en el calendario, el taller mira para adelante
+  // entregados y cancelados ya no compiten por espacio en el calendario, el taller mira para adelante.
+  // el filtro se repite aqui por si el server todavia no conoce ?grupo (cliente y server se publican aparte)
   const activos = pedidos.filter((p) => p.estado !== 'entregado' && p.estado !== 'cancelado')
 
   // agrupa por semana de lunes (ISO string como key ordena cronologico gratis) y separa los sin fecha aparte
@@ -129,7 +130,7 @@ function PedidoCard({ pedido }: { pedido: PedidoAdmin }) {
   return (
     <li className="rounded-tarjeta border border-borde-sutil bg-superficie-base shadow-tarjeta p-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex flex-col gap-0.5">
-        <p className="font-medium text-texto-principal text-sm">{pedido.cliente.email}</p>
+        <p className="font-medium text-texto-principal text-sm">{pedido.contacto.nombre || codigoPedido(pedido._id)}</p>
         <p className="text-xs text-texto-secundario">
           {pedido.categoria.nombre} · {pedido.cantidad} u · {pedido.dimensiones.valor} cm
         </p>

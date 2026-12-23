@@ -270,24 +270,36 @@ const TRANSICIONES: Record<EstadoPedido, readonly EstadoPedido[]> = {
 }
 
 const LIMITE_MAXIMO_ADMIN = 100
+const ESTADOS_CERRADOS: readonly EstadoPedido[] = ['entregado', 'cancelado']
+
+/** 'activos' son los que aun piden trabajo; 'cerrados', los entregados y cancelados. */
+export type GrupoPedidos = 'activos' | 'cerrados'
+
+const FILTRO_POR_GRUPO = {
+  activos: { estado: { $nin: ESTADOS_CERRADOS } },
+  cerrados: { estado: { $in: ESTADOS_CERRADOS } },
+}
 
 /**
  * Lista pedidos del panel de taller con paginación.
  * @param limite - Pedidos por página. Default 50, máximo 100. Valores fuera de rango se sanitizan.
+ *   No aplica a los activos, que llegan completos.
  * @param pagina - Página a devolver (base 1). Default 1. Valores menores a 1 se tratan como 1.
+ * @param grupo - Acota a activos o cerrados. Sin él, todos.
  * @returns Array de pedidos ordenados por fechaSolicitud desc, _id desc como desempate.
  */
 // sin filtro de cliente: esta vista es solo para el rol administrador (ver requireRol en las rutas)
-export async function getAllPedidos(limite = 50, pagina = 1) {
+export async function getAllPedidos(limite = 50, pagina = 1, grupo?: GrupoPedidos) {
   const limiteSanitizado = Math.min(Math.max(1, limite), LIMITE_MAXIMO_ADMIN)
   const paginaSanitizada = Math.max(1, pagina)
-  return Pedido.find()
+  const consulta = Pedido.find(grupo ? FILTRO_POR_GRUPO[grupo] : {})
     // _id como desempate: dos pedidos con la misma fechaSolicitud mantienen orden total y estable entre páginas
     .sort({ fechaSolicitud: -1, _id: -1 })
-    .skip((paginaSanitizada - 1) * limiteSanitizado)
-    .limit(limiteSanitizado)
     .populate('cliente', 'email')
-    .lean()
+  // los activos van en una sola lectura: paginados, uno que se cierra entre dos paginas corre a los demas y deja
+  // alguno sin cargar. Son los que el taller tiene entre manos, no crecen como el historico
+  if (grupo !== 'activos') consulta.skip((paginaSanitizada - 1) * limiteSanitizado).limit(limiteSanitizado)
+  return consulta.lean()
 }
 
 export interface CambiosAcuerdo {
@@ -297,7 +309,6 @@ export interface CambiosAcuerdo {
   pago?: { monto: number; medio: MedioPago }
 }
 
-const ESTADOS_CERRADOS: readonly EstadoPedido[] = ['entregado', 'cancelado']
 
 /**
  * Registra lo que TaJu y el cliente acordaron por fuera: fecha, entrega y anticipo.

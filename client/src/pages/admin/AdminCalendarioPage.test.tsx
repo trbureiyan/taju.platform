@@ -35,4 +35,20 @@ describe('AdminCalendarioPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/no pudimos cargar los pedidos/i)
     expect(screen.queryByText(/failed to fetch/i)).not.toBeInTheDocument()
   })
+
+  it('pide todos los activos en una sola lectura', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce([])
+    render(<AdminCalendarioPage />)
+
+    expect(await screen.findByText('No hay pedidos activos.')).toBeInTheDocument()
+    expect(api.get).toHaveBeenCalledExactlyOnceWith('/pedidos?grupo=activos')
+  })
+
+  it('muestra el nombre del pedido aunque la cuenta del cliente ya no exista', async () => {
+    const huerfano = { ...pedidoAdmin({ _id: 'aaa111', estado: 'confirmado' }), cliente: null }
+    vi.mocked(api.get).mockResolvedValueOnce([huerfano])
+    render(<AdminCalendarioPage />)
+
+    expect(await screen.findByText('Laura')).toBeInTheDocument()
+  })
 })
