@@ -16,6 +16,13 @@
     color: var(--texto-principal);
     background: var(--superficie-base);
     -webkit-font-smoothing: antialiased;
+    /* un texto sin espacios (nombre, descripcion, direccion) salta de linea en vez de ensanchar la pagina */
+    overflow-wrap: anywhere;
+  }
+
+  /* en tablas y botones partir por cualquier letra encogeria columnas y etiquetas hasta romper palabras */
+  table, button {
+    overflow-wrap: normal;
   }
 
   h1, h2, h3 {

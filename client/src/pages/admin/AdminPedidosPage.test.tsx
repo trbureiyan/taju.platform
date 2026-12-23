@@ -200,6 +200,36 @@ describe('AdminPedidosPage', () => {
     expect(screen.queryByRole('button', { name: 'Cancelar pedido' })).not.toBeInTheDocument()
   })
 
+  describe('columna fija de estado y acción', () => {
+    // la columna va fija sobre el resto de la tabla: un control fuera de ella puede quedar tapado al recibir el foco
+    it('reune el estado y todas las acciones de la fila, incluido el acuerdo', async () => {
+      vi.mocked(api.get).mockResolvedValueOnce([pedidoAdmin({ _id: 'abc123', estado: 'recibido' })])
+      renderizar()
+
+      const celda = (await screen.findByRole('button', { name: 'Registrar acuerdo' })).closest('td')!
+      expect(screen.getByRole('columnheader', { name: 'Estado y acción' })).toBeInTheDocument()
+      expect(celda).toHaveTextContent('Recibido')
+      for (const nombre of ['Ya le escribí', '→ En revisión', 'Cancelar pedido']) {
+        expect(within(celda).getByRole('button', { name: nombre })).toBeInTheDocument()
+      }
+    })
+
+    it('al llegar con el teclado, el control se trae entero a la vista', async () => {
+      const traer = vi.spyOn(Element.prototype, 'scrollIntoView')
+      vi.mocked(api.get).mockResolvedValueOnce([pedidoAdmin({ _id: 'abc123' })])
+      renderizar()
+
+      const enlace = await screen.findByRole('link', { name: 'Escribir por WhatsApp a Laura' })
+      screen.getByRole('button', { name: /^Vencidas/ }).focus()
+      await userEvent.tab()
+
+      expect(enlace).toHaveFocus()
+      expect(traer).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' })
+      expect(traer.mock.contexts[0]).toBe(enlace)
+      traer.mockRestore()
+    })
+  })
+
   describe('activos y cerrados', () => {
     function servidor(activos: unknown[], cerrados: unknown[][]) {
       vi.mocked(api.get).mockImplementation(async (ruta: string) => {

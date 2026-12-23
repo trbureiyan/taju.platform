@@ -82,15 +82,17 @@ export function Constancia({
   if (!escritorio) {
     const texto =
       modo === 'registro'
-        ? `${nombreLimpio ? `Cuenta a nombre de ${nombreLimpio}` : 'Tu cuenta quedará a tu nombre'} · ${hoy}`
-        : `${correoLimpio ? `Ingresando con ${correoLimpio}` : 'Ingresa con tu correo'} · ${hoy}`
+        ? nombreLimpio ? `Cuenta a nombre de ${nombreLimpio}` : 'Tu cuenta quedará a tu nombre'
+        : correoLimpio ? `Ingresando con ${correoLimpio}` : 'Ingresa con tu correo'
     return (
       <>
         <div
           aria-hidden="true"
-          className="flex min-h-boton items-center rounded-tarjeta border-2 border-dashed border-borde-medio bg-superficie-calida px-4"
+          className="flex min-h-boton flex-col justify-center rounded-tarjeta border-2 border-dashed border-borde-medio bg-superficie-calida px-4 py-2"
         >
-          <span className="min-w-0 truncate text-sm text-texto-principal">{texto}</span>
+          {/* la fecha va en su linea: en una sola, un nombre normal ya la cortaba en el celular */}
+          <span className="truncate text-sm text-texto-principal">{texto}</span>
+          <span className="text-xs text-texto-secundario">{hoy}</span>
         </div>
         {estado}
       </>

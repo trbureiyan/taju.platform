@@ -39,3 +39,6 @@ class IntersectionObserverSimulado {
   thresholds = []
 }
 Object.defineProperty(window, 'IntersectionObserver', { writable: true, value: IntersectionObserverSimulado })
+
+// jsdom no desplaza nada ni trae scrollIntoView; sin esto, enfocar un control de la tabla de pedidos revienta
+Element.prototype.scrollIntoView ??= () => {}
