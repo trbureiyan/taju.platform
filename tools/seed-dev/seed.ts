@@ -141,7 +141,7 @@ async function main(): Promise<number> {
     const doc = await Categoria.findOneAndUpdate(
       { nombre: c.nombre },
       { $setOnInsert: c },
-      { upsert: true, new: true },
+      { upsert: true, returnDocument: 'after' },
     )
     idsCategoria.set(c.nombre, doc.id as string)
   }
@@ -160,7 +160,7 @@ async function main(): Promise<number> {
           precio: p.precio,
         },
       },
-      { upsert: true, new: true },
+      { upsert: true, returnDocument: 'after' },
     )
   }
 
@@ -174,7 +174,7 @@ async function main(): Promise<number> {
     await Usuario.findOneAndUpdate(
       { email: u.email },
       { $setOnInsert: { nombre: u.nombre, email: u.email, rol: u.rol, password: hash } },
-      { upsert: true, new: true },
+      { upsert: true, returnDocument: 'after' },
     )
   }
 

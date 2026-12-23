@@ -290,6 +290,18 @@ describe('crearPedido', () => {
     const archivo = { originalname: 'ref.jpg', size: 10, buffer: Buffer.from([0xff, 0xd8, 0xff]), mimetype: 'image/jpeg' }
     const conArchivo = { ...input, archivos: [archivo as Express.Multer.File] }
 
+    // ninguna subida termina hasta que las dos empezaron: sin esto, en una maquina lenta el perdedor veia la
+    // reserva en el chequeo previo, no subia nada y la prueba fallaba de forma intermitente
+    let enSubida = 0
+    let soltar!: () => void
+    const lasDos = new Promise<void>((resolve) => (soltar = resolve))
+    const subir = async () => {
+      if (++enSubida === 2) soltar()
+      await lasDos
+      return { url: 'https://res.cloudinary.test/taju/pedidos/ref.jpg', publicId: 'taju/pedidos/ref' }
+    }
+    vi.mocked(subirImagen).mockImplementationOnce(subir).mockImplementationOnce(subir)
+
     const resultados = await Promise.allSettled([crearPedido(conArchivo), crearPedido(conArchivo)])
 
     const rechazos = resultados.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
