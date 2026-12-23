@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FocusEvent } from 'react'
 import { MessageCircle } from 'lucide-react'
 import { api } from '../../lib/api'
 import { POR_PAGINA_CERRADOS, cargarActivos, cargarCerrados, sinRepetidos } from '../../lib/listadoPedidos'
@@ -128,6 +128,12 @@ export function AdminPedidosPage() {
     )
   }
 
+  // el navegador no desplaza la tabla si el control enfocado ya asoma en parte; con teclado se trae entero.
+  // Solo teclado: mover la tabla al hacer clic dejaria el puntero fuera del boton
+  function traerALaVista(e: FocusEvent<HTMLDivElement>) {
+    if (e.target.matches(':focus-visible')) e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+
   const ahora = new Date()
   const nSinContactar = pedidos.filter(estaSinContactar).length
   const nVencidas = pedidos.filter((p) => estaVencida(p, ahora)).length
@@ -183,7 +189,7 @@ export function AdminPedidosPage() {
             <p className="text-texto-secundario">Ningún pedido en este filtro.</p>
           )}
 
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" onFocus={traerALaVista}>
             <table className="w-full text-sm" aria-label="Pedidos">
               <thead>
                 <tr className="border-b border-borde-medio">
@@ -196,8 +202,7 @@ export function AdminPedidosPage() {
                   <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Cant.</th>
                   <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Fecha</th>
                   <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Acuerdo</th>
-                  <th className="text-left py-3 pr-4 font-medium text-texto-secundario bg-superficie-base lg:sticky lg:right-[176px] lg:pl-3">Estado</th>
-                  <th className="text-left py-3 font-medium text-texto-secundario bg-superficie-base lg:sticky lg:right-0 lg:w-[176px] lg:min-w-[176px]">Acción</th>
+                  <th className="text-left py-3 font-medium text-texto-secundario bg-superficie-base lg:sticky lg:right-0 lg:w-44 lg:min-w-44 lg:pl-3">Estado y acción</th>
                 </tr>
               </thead>
               <tbody>
@@ -266,22 +271,16 @@ export function AdminPedidosPage() {
                             ? `$${pedido.pago.monto.toLocaleString('es-CO')} (${ETIQUETAS_MEDIO_PAGO[pedido.pago.medio]})`
                             : 'pendiente'}
                         </p>
-                        {!cerrado && (
-                          <Button variante="fantasma" tamano="sm" onClick={() => setAcuerdoDe(pedido)}>
-                            Registrar acuerdo
-                          </Button>
-                        )}
                       </td>
-                      {/* estado y accion fijos a la derecha: la tabla es mas ancha que la pantalla y si no quedan fuera (#116) */}
-                      <td className="py-3 pr-4 bg-superficie-base group-hover:bg-superficie-hundida lg:sticky lg:right-[176px] lg:pl-3">
-                        <span
-                          className={`inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-xs font-medium ${CLASES_ESTADO[pedido.estado]}`}
-                        >
-                          {ETIQUETAS_ESTADO[pedido.estado]}
-                        </span>
-                      </td>
-                      <td className="py-3 bg-superficie-base group-hover:bg-superficie-hundida lg:sticky lg:right-0 lg:w-[176px] lg:min-w-[176px]">
-                        <div className="flex flex-col items-start gap-2">
+                      {/* una sola columna fija: la tabla puede ser mas ancha que la pantalla (#116) y todo lo que se pulsa en
+                          la fila, salvo el WhatsApp de la izquierda, va aqui para que la columna fija no lo tape */}
+                      <td className="py-3 bg-superficie-base group-hover:bg-superficie-hundida lg:sticky lg:right-0 lg:w-44 lg:min-w-44 lg:pl-3">
+                        <div className="flex max-w-44 flex-col items-start gap-2">
+                          <span
+                            className={`inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-xs font-medium ${CLASES_ESTADO[pedido.estado]}`}
+                          >
+                            {ETIQUETAS_ESTADO[pedido.estado]}
+                          </span>
                           {sinContactar && (
                             <Button
                               variante="secundario"
@@ -313,6 +312,11 @@ export function AdminPedidosPage() {
                             <span className="text-xs text-texto-tenue">
                               {pedido.estado === 'cancelado' ? 'Cancelado' : 'Completado'}
                             </span>
+                          )}
+                          {!cerrado && (
+                            <Button variante="fantasma" tamano="sm" onClick={() => setAcuerdoDe(pedido)}>
+                              Registrar acuerdo
+                            </Button>
                           )}
                           {sePuedeCancelar(pedido.estado) && (
                             <Button
