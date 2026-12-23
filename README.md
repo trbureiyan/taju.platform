@@ -17,7 +17,7 @@ Proyecto Integrador II | Ingeniería de Software, Universidad Surcolombiana.
 
 | Capa              | Tecnología                                                              |
 |-------------------|-------------------------------------------------------------------------|
-| Frontend          | React 18, TypeScript, Vite, Tailwind CSS 4, React Router               |
+| Frontend          | React 19, TypeScript, Vite, Tailwind CSS 4, React Router               |
 | Movimiento        | `motion` (springs M3 Expressive), `lucide-react`                       |
 | Backend           | Node.js 24 LTS, TypeScript, Express.js                                 |
 | Base de datos     | MongoDB Atlas, Mongoose ODM                                             |
@@ -34,7 +34,7 @@ Proyecto Integrador II | Ingeniería de Software, Universidad Surcolombiana.
 
 ```
 taju.platform/
-├── client/          # Frontend React 18 + Vite + Tailwind
+├── client/          # Frontend React 19 + Vite + Tailwind
 ├── server/          # API REST Express + Mongoose
 ├── .docs/           # Documentación normativa y branding
 ├── .github/         # Workflows CI, CodeQL, Dependabot, plantilla de PR

@@ -9,7 +9,7 @@ export interface PropsMomento {
   errores: Errores
   set: (campo: keyof Campos, valor: string) => void
   // el titulo recibe el foco al llegar al momento
-  tituloRef: RefObject<HTMLHeadingElement>
+  tituloRef: RefObject<HTMLHeadingElement | null>
   // intentos fallidos de avanzar (useSolicitud().fallos): remonta el aviso de errores para que se anuncie otra vez
   intento?: number
 }
