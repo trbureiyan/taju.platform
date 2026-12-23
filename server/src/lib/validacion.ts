@@ -3,7 +3,8 @@ import { z } from 'zod'
 // mensajes que ven las personas; los de Zod salen en ingles y por eso no se devuelven
 export const MENSAJES_VALIDACION = {
   nombre: 'El nombre necesita al menos 2 caracteres.',
-  especificacion: 'El nombre de una especificación no puede llevar punto ni empezar por $.',
+  especificacion:
+    'El nombre de una especificación no puede llevar punto, empezar por $ ni ser constructor, prototype o __proto__.',
   precio: 'El precio debe ser un número entero de pesos mayor que 0.',
   escalasRepetidas: 'Cada escala debe empezar en una cantidad distinta.',
 } as const

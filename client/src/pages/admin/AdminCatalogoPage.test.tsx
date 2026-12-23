@@ -128,3 +128,38 @@ describe('AdminCatalogoPage: categorias', () => {
     expect(within(fila()).getByText('Activa')).toBeInTheDocument()
   })
 })
+
+describe('AdminCatalogoPage: productos antiguos', () => {
+  const antiguo = (nombre: string, precio: unknown) => creado({ _id: nombre, nombre, categoria: toppers, precio })
+
+  function conProductos(...productos: Producto[]) {
+    vi.mocked(api.get).mockImplementation(async (ruta: string) => (ruta === '/categorias' ? [toppers, stickers] : productos) as never)
+  }
+
+  const fila = (nombre: string) => screen.getByText(nombre).closest('li') as HTMLElement
+
+  it.each([
+    ['sin precio', undefined, 'Precio a consultar'],
+    ['con precio nulo', null, 'Precio a consultar'],
+    ['con precio vacio', {}, 'Precio a consultar'],
+    ['con unitario y sin escalas', { unitario: 45000 }, '$45.000'],
+    ['con unitario y escalas vacias', { unitario: 45000, escalas: [] }, '$45.000'],
+    ['con escalas y sin unitario', { escalas: [{ cantidadMinima: 12, precioUnitario: 900 }] }, 'Desde $900 c/u (mín. 12 unidades)'],
+  ])('lista un producto %s', async (_caso, precio, esperado) => {
+    conProductos(antiguo('Antiguo', precio))
+    await abrir()
+
+    expect(fila('Antiguo')).toHaveTextContent(`Toppers / Cumpleaños · ${esperado}`)
+  })
+
+  it('permite desactivar un producto sin precio', async () => {
+    conProductos(antiguo('Antiguo', undefined))
+    vi.mocked(api.patch).mockResolvedValue({} as never)
+    await abrir()
+
+    await userEvent.click(within(fila('Antiguo')).getByRole('button', { name: 'Desactivar' }))
+
+    expect(api.patch).toHaveBeenCalledWith('/productos/Antiguo', { activo: false })
+    expect(within(fila('Antiguo')).getByRole('button', { name: 'Activar' })).toBeInTheDocument()
+  })
+})

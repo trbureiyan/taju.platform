@@ -32,19 +32,37 @@ describe('formularios de catalogo y registro', () => {
     for (const r of respuestas) expect(r.body.error).toBe('El nombre necesita al menos 2 caracteres.')
   })
 
-  it('una especificacion con punto o que empieza por $ responde 400 con un mensaje claro', async () => {
-    const { _id } = await categoria()
-    for (const clave of ['alto.cm', '$alto']) {
-      const r = await enviar('post', '/productos', {
-        nombre: 'Topper',
-        categoria: String(_id),
-        precio: { unitario: 1000 },
-        especificacionesTecnicas: { [clave]: '10' },
-      })
+  // Mongoose las reserva en un Map y el guardado respondia 500; Zod ademas descarta __proto__ en silencio
+  it.each(['constructor', 'prototype', '__proto__', 'alto.cm', '$alto'])(
+    'la especificacion reservada "%s" responde 400 al crear y al editar',
+    async (clave) => {
+      const { _id } = await categoria()
+      const antes = await Producto.create({ nombre: 'Topper', categoria: _id, precio: { unitario: 1000 } })
+      // clave calculada: asi __proto__ queda como propiedad propia y viaja en el JSON
+      const especificacionesTecnicas = { material: 'acrilico', [clave]: '10' }
+      const respuestas = [
+        await enviar('post', '/productos', { nombre: 'Otro', categoria: String(_id), precio: { unitario: 1000 }, especificacionesTecnicas }),
+        await enviar('patch', `/productos/${String(antes._id)}`, { especificacionesTecnicas }),
+      ]
 
-      expect(r.status).toBe(400)
-      expect(r.body.error).toBe('El nombre de una especificación no puede llevar punto ni empezar por $.')
-    }
+      expect(respuestas.map((r) => r.status)).toEqual([400, 400])
+      for (const r of respuestas) {
+        expect(r.body.error).toBe('El nombre de una especificación no puede llevar punto, empezar por $ ni ser constructor, prototype o __proto__.')
+      }
+      expect(await Producto.countDocuments()).toBe(1)
+    },
+  )
+
+  it('las especificaciones con nombres corrientes se guardan al crear y al editar', async () => {
+    const { _id } = await categoria()
+    const especificacionesTecnicas = { material: 'acrilico', 'Alto (cm)': '10', toString: 'mate', Constructor: 'Tajú', costo$: '1' }
+    const creado = await enviar('post', '/productos', { nombre: 'Topper', categoria: String(_id), precio: { unitario: 1000 }, especificacionesTecnicas })
+    expect(creado.status).toBe(201)
+    expect(creado.body.especificacionesTecnicas).toEqual(especificacionesTecnicas)
+
+    const editado = await enviar('patch', `/productos/${creado.body._id}`, { especificacionesTecnicas: { acabado: 'brillante' } })
+    expect(editado.status).toBe(200)
+    expect(editado.body.especificacionesTecnicas).toEqual({ acabado: 'brillante' })
   })
 
   it('un precio de cero o con decimales no se acepta', async () => {

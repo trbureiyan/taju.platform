@@ -95,10 +95,16 @@ const precioSchema = z.object({
     .default([]),
 })
 
-// Mongoose no admite claves con punto ni que empiecen por $ en un Map: sin esto el guardado respondia 500
+// claves que Mongoose no admite en un Map (checkValidKey en mongoose/lib/types/map.js): con punto, que empiecen
+// por $ o reservadas. Sin esto el guardado respondia 500 o las descartaba sin avisar
+const CLAVES_RESERVADAS = new Set(['__proto__', 'constructor', 'prototype'])
+const claveValida = (k: string) => !k.includes('.') && !k.startsWith('$') && !CLAVES_RESERVADAS.has(k)
+
+// se revisan antes de z.record, que descarta __proto__ en silencio
 const especificacionesSchema = z
-  .record(z.string(), z.string())
-  .refine((r) => Object.keys(r).every((k) => !k.includes('.') && !k.startsWith('$')), MENSAJES_VALIDACION.especificacion)
+  .unknown()
+  .refine((r) => typeof r !== 'object' || r === null || Object.keys(r).every(claveValida), MENSAJES_VALIDACION.especificacion)
+  .pipe(z.record(z.string(), z.string()))
 
 // imagenes llega como array de urls ya subidas - este endpoint no maneja el upload en si (ver middleware/upload.ts)
 const crearProductoSchema = z.object({
