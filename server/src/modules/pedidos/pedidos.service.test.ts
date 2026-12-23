@@ -855,12 +855,12 @@ describe('concurrencia sobre el mismo pedido', () => {
     const clienteId = cliente.id as string
 
     // el taller lee el pedido; antes de que guarde, la cancelacion del cliente llega completa
-    const findByIdReal = Pedido.findById.bind(Pedido)
-    vi.spyOn(Pedido, 'findById').mockImplementationOnce((async () => {
-      const leido = await findByIdReal(id)
+    const findOneReal = Pedido.findOne.bind(Pedido)
+    vi.spyOn(Pedido, 'findOne').mockImplementationOnce((async () => {
+      const leido = await findOneReal({ _id: id })
       await cancelarMiPedido(id, clienteId)
       return leido
-    }) as unknown as typeof Pedido.findById)
+    }) as unknown as typeof Pedido.findOne)
 
     const error = await updateEstado(id, 'en_revision', admin).catch((e: unknown) => e)
 
