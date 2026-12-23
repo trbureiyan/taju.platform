@@ -89,13 +89,13 @@ interface CrearPedidoInput {
  */
 export async function crearPedido(input: CrearPedidoInput) {
   // no se puede pedir sobre una categoria borrada ni pausada - evita pedidos huerfanos de algo que ya no se vende
-  const categoria = await Categoria.findById(input.categoriaId)
+  const categoria = await Categoria.findOne({ _id: { $eq: input.categoriaId } })
   if (!categoria || !categoria.activo) {
     throw new AppError(400, 'Categoría no encontrada o inactiva')
   }
 
   // sin esto dos pedidos de productos distintos en la misma categoria quedan indistinguibles para el admin
-  const producto = await Producto.findById(input.productoId)
+  const producto = await Producto.findOne({ _id: { $eq: input.productoId } })
   if (!producto || !producto.activo) {
     throw new AppError(400, 'Producto no encontrado o inactivo')
   }
@@ -111,7 +111,7 @@ export async function crearPedido(input: CrearPedidoInput) {
   if (faltan.length > 0) throw new AppError(400, faltan.join(' '))
 
   // el nombre viaja como snapshot en el pedido; sin cuenta no hay a quien escribirle ni de quien es el pedido
-  const cliente = await Usuario.findById(input.clienteId).select('nombre').lean()
+  const cliente = await Usuario.findOne({ _id: { $eq: input.clienteId } }).select('nombre').lean()
   if (!cliente) {
     throw new AppError(401, 'No encontramos tu cuenta. Vuelve a ingresar e inténtalo de nuevo.')
   }
@@ -259,12 +259,12 @@ function armarPedido(
 const PROYECCION_SIN_ACTOR = { 'historialEstados.actor': 0 }
 
 export async function getMisPedidos(clienteId: string) {
-  return Pedido.find({ cliente: clienteId }, PROYECCION_SIN_ACTOR).sort({ fechaSolicitud: -1 }).lean()
+  return Pedido.find({ cliente: { $eq: clienteId } }, PROYECCION_SIN_ACTOR).sort({ fechaSolicitud: -1 }).lean()
 }
 
 // el filtro por clienteId no es solo prolijidad: es lo unico que impide que un cliente lea el pedido de otro
 export async function getPedidoById(pedidoId: string, clienteId: string) {
-  const pedido = await Pedido.findOne({ _id: pedidoId, cliente: clienteId }, PROYECCION_SIN_ACTOR).lean()
+  const pedido = await Pedido.findOne({ _id: { $eq: pedidoId }, cliente: { $eq: clienteId } }, PROYECCION_SIN_ACTOR).lean()
   if (!pedido) throw new AppError(404, 'Pedido no encontrado')
   return pedido
 }
@@ -330,7 +330,7 @@ export interface CambiosAcuerdo {
  * @throws AppError(404) si el pedido no existe; AppError(409) si ya esta entregado o cancelado.
  */
 export async function registrarAcuerdo(pedidoId: string, cambios: CambiosAcuerdo) {
-  const pedido = await Pedido.findById(pedidoId)
+  const pedido = await Pedido.findOne({ _id: { $eq: pedidoId } })
   if (!pedido) throw new AppError(404, 'Pedido no encontrado')
   if (ESTADOS_CERRADOS.includes(pedido.estado)) {
     throw new AppError(409, 'Este pedido ya está cerrado y no admite cambios')
@@ -360,7 +360,7 @@ export async function registrarAcuerdo(pedidoId: string, cambios: CambiosAcuerdo
 
   await pedido.save()
   // populate('cliente', 'email').lean() para igualar el contrato de retorno de updateEstado
-  return Pedido.findById(pedidoId).populate('cliente', 'email').lean()
+  return Pedido.findById(pedido._id).populate('cliente', 'email').lean()
 }
 
 /**
@@ -369,7 +369,7 @@ export async function registrarAcuerdo(pedidoId: string, cambios: CambiosAcuerdo
  * @throws AppError(404) si no existe; AppError(409) si ya esta entregado o cancelado.
  */
 export async function marcarContactado(pedidoId: string, actorId: string) {
-  const pedido = await Pedido.findById(pedidoId)
+  const pedido = await Pedido.findOne({ _id: { $eq: pedidoId } })
   if (!pedido) throw new AppError(404, 'Pedido no encontrado')
   if (ESTADOS_CERRADOS.includes(pedido.estado)) throw new AppError(409, 'Este pedido ya está cerrado')
 
@@ -387,7 +387,7 @@ export async function marcarContactado(pedidoId: string, actorId: string) {
   }
 
   await pedido.save()
-  return Pedido.findById(pedidoId).populate('cliente', 'email').lean()
+  return Pedido.findById(pedido._id).populate('cliente', 'email').lean()
 }
 
 const ESTADOS_CANCELABLES_POR_CLIENTE: readonly EstadoPedido[] = ['recibido', 'en_revision']
@@ -398,11 +398,11 @@ const ESTADOS_CANCELABLES_POR_CLIENTE: readonly EstadoPedido[] = ['recibido', 'e
  *         AppError(409) si ya esta confirmada o mas adelante: eso se habla por WhatsApp.
  */
 export async function cancelarMiPedido(pedidoId: string, clienteId: string) {
-  const pedido = await Pedido.findOne({ _id: pedidoId, cliente: clienteId })
+  const pedido = await Pedido.findOne({ _id: { $eq: pedidoId }, cliente: { $eq: clienteId } })
   if (!pedido) throw new AppError(404, 'Pedido no encontrado')
 
   // doble clic o reintento de red: ya esta cancelado, no hay nada mas que hacer ni un segundo historial
-  if (pedido.estado === 'cancelado') return Pedido.findById(pedidoId, PROYECCION_SIN_ACTOR).lean()
+  if (pedido.estado === 'cancelado') return Pedido.findById(pedido._id, PROYECCION_SIN_ACTOR).lean()
 
   if (!ESTADOS_CANCELABLES_POR_CLIENTE.includes(pedido.estado)) {
     throw new AppError(409, 'Tu pedido ya está confirmado. Escríbenos por WhatsApp y lo revisamos contigo.')
@@ -417,7 +417,7 @@ export async function cancelarMiPedido(pedidoId: string, clienteId: string) {
     actor: new Types.ObjectId(clienteId),
   })
   await guardarCancelacion(pedido)
-  return Pedido.findById(pedidoId, PROYECCION_SIN_ACTOR).lean()
+  return Pedido.findById(pedido._id, PROYECCION_SIN_ACTOR).lean()
 }
 
 /**
@@ -450,7 +450,7 @@ export async function updateEstado(
   actorId: string,
   confirmarDimensionPersonalizada = false,
 ) {
-  const pedido = await Pedido.findById(pedidoId)
+  const pedido = await Pedido.findOne({ _id: { $eq: pedidoId } })
   if (!pedido) throw new AppError(404, 'Pedido no encontrado')
 
   // solo se avanza un paso a la vez o se cancela; nada de saltarse "en_produccion" ni retroceder
@@ -486,5 +486,5 @@ export async function updateEstado(
 
   if (nuevoEstado === 'cancelado') await guardarCancelacion(pedido)
   else await pedido.save()
-  return Pedido.findById(pedidoId).populate('cliente', 'email').lean()
+  return Pedido.findById(pedido._id).populate('cliente', 'email').lean()
 }

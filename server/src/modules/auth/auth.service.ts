@@ -25,7 +25,7 @@ export const VERSION_POLITICA_DATOS = '2026-12-23'
  */
 export async function registrar(nombre: string, email: string, password: string, aceptaDatos: true) {
   if (!aceptaDatos) throw new AppError(400, 'Datos inválidos')
-  const existe = await Usuario.findOne({ email })
+  const existe = await Usuario.findOne({ email: { $eq: email } })
   if (existe) throw new AppError(409, 'El correo ya está registrado')
 
   const hash = await bcrypt.hash(password, SALT_ROUNDS)
@@ -67,7 +67,7 @@ const HASH_FICTICIO = '$2b$12$Gz.eleFiOKys0PbvYxnkFOJ1EZ.dJf5NJs2.K53ANvhw6Dfx58
  */
 export async function iniciarSesion(email: string, password: string) {
   // +password: el campo es select:false por defecto (ver Usuario.ts)
-  const usuario = await Usuario.findOne({ email }).select('+password')
+  const usuario = await Usuario.findOne({ email: { $eq: email } }).select('+password')
 
   // siempre comparar contra un hash para igualar el tiempo de respuesta:
   // sin esto, la ausencia del usuario retorna en ~5ms y la clave incorrecta en ~150ms (bcrypt cost 12),
