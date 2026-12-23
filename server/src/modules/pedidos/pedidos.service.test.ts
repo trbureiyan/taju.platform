@@ -528,6 +528,40 @@ describe('getAllPedidos — paginación', () => {
   })
 })
 
+describe('getAllPedidos — grupo', () => {
+  async function unoPorEstado() {
+    const { input } = await pedidoBase()
+    const estados: EstadoPedido[] = ['recibido', 'confirmado', 'entregado', 'cancelado']
+    for (const [i, estado] of estados.entries()) {
+      const pedido = await crearPedido({ ...input, cantidad: i + 1 })
+      await Pedido.updateOne({ _id: pedido._id }, { estado })
+    }
+  }
+
+  const estadosDe = (pedidos: { estado: string }[]) => pedidos.map((p) => p.estado).sort()
+
+  it("'activos' deja fuera entregados y cancelados", async () => {
+    await unoPorEstado()
+    expect(estadosDe(await getAllPedidos(100, 1, 'activos'))).toEqual(['confirmado', 'recibido'])
+  })
+
+  it("'cerrados' trae solo entregados y cancelados", async () => {
+    await unoPorEstado()
+    expect(estadosDe(await getAllPedidos(100, 1, 'cerrados'))).toEqual(['cancelado', 'entregado'])
+  })
+
+  it('un pedido activo antiguo no lo tapan los cerrados mas nuevos', async () => {
+    const { input } = await pedidoBase()
+    const antiguo = await crearPedido({ ...input, cantidad: 1 })
+    for (let i = 2; i <= 4; i++) {
+      const pedido = await crearPedido({ ...input, cantidad: i })
+      await Pedido.updateOne({ _id: pedido._id }, { estado: 'entregado' })
+    }
+    const activos = await getAllPedidos(2, 1, 'activos')
+    expect(activos.map((p) => String(p._id))).toEqual([String(antiguo._id)])
+  })
+})
+
 // ─── Compuertas, contacto, acuerdo y cancelacion del cliente ─────────────────
 
 describe('compuertas de updateEstado', () => {

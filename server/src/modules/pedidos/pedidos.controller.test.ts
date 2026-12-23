@@ -83,3 +83,19 @@ describe('GET /api/pedidos/mis-pedidos: orden de rutas', () => {
     expect(Array.isArray(await res.json())).toBe(true)
   })
 })
+
+describe('GET /api/pedidos?grupo', () => {
+  async function listar(consulta: string) {
+    const { cliente } = await crearCatalogoYCliente('papeleria')
+    const token = signToken({ sub: cliente.id, email: cliente.email, rol: 'administrador' })
+    const res = await fetch(`${baseUrl}/api/pedidos${consulta}`, { headers: { authorization: `Bearer ${token}` } })
+    return (await res.json()) as { estado: string }[]
+  }
+
+  it('llega hasta la consulta, y un valor desconocido se ignora', async () => {
+    await enviar({})
+    expect(await listar('?grupo=cerrados')).toEqual([])
+    expect(await listar('?grupo=activos')).toHaveLength(1)
+    expect(await listar('?grupo=otro')).toHaveLength(1)
+  })
+})
