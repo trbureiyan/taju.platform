@@ -52,9 +52,10 @@ export async function actualizarCategoria(
   id: string,
   datos: Partial<{ nombre: string; descripcion: string; activo: boolean }>,
 ) {
-  // set + save y no findByIdAndUpdate: corre los validadores del modelo
-  const categoria = await Categoria.findById(id)
-  await categoria?.set(datos).save()
+  // set + save y no findByIdAndUpdate: corre los validadores del modelo. Solo sobre lo que cambia, para poder
+  // ocultar documentos antiguos que hoy no pasarian la validacion completa (nombre vacio)
+  const categoria = await Categoria.findOne({ _id: { $eq: id } })
+  await categoria?.set(datos).save({ validateModifiedOnly: true })
   if (!categoria) throw new AppError(404, 'Categoría no encontrada')
   return categoria
 }
@@ -99,10 +100,16 @@ export async function listarProductos(familia?: Familia, categoriaId?: string, e
     filtro.categoria = { $in: cats.map((c) => c._id) }
   }
 
-  return Producto.find(filtro)
+  const productos = await Producto.find(filtro)
     .populate('categoria', 'nombre familia dimensionesBase')
     .sort({ nombre: 1 })
-    .lean()
+  return productos.map(entregar)
+}
+
+// sin lean(): al hidratar, Mongoose pone los valores por defecto del modelo en los documentos antiguos que no
+// tienen precio, imagenes o especificaciones, y la web puede darlos por presentes
+function entregar(producto: InstanceType<typeof Producto>) {
+  return producto.toObject({ flattenMaps: true })
 }
 
 /**
@@ -112,10 +119,9 @@ export async function listarProductos(familia?: Familia, categoriaId?: string, e
 export async function obtenerProducto(id: string, esAdmin = false) {
   const filtro: Record<string, unknown> = { _id: { $eq: id } }
   if (!esAdmin) filtro.activo = true
-  const producto = await Producto.findOne(filtro)
-    .populate('categoria', 'nombre familia dimensionesBase activo')
-    .lean()
-  if (!producto) throw new AppError(404, 'Producto no encontrado')
+  const documento = await Producto.findOne(filtro).populate('categoria', 'nombre familia dimensionesBase activo')
+  if (!documento) throw new AppError(404, 'Producto no encontrado')
+  const producto = entregar(documento)
   // categoria desactivada oculta el producto en publico aunque el producto siga activo:true
   const categoria = producto.categoria as { activo?: boolean } | null
   if (!esAdmin && categoria && categoria.activo === false) throw new AppError(404, 'Producto no encontrado')
@@ -153,7 +159,7 @@ export async function crearProducto(datos: {
   especificacionesTecnicas?: Record<string, string>
   precio?: { unitario?: number | null; escalas?: { cantidadMinima: number; precioUnitario: number }[] }
 }) {
-  const cat = await Categoria.findById(datos.categoria)
+  const cat = await Categoria.findOne({ _id: { $eq: datos.categoria } })
   if (!cat) throw new AppError(400, 'Categoría no encontrada')
   if (datos.precio) validarPrecioPorFamilia(cat.familia as Familia, datos.precio)
   return Producto.create(datos)
@@ -174,13 +180,13 @@ export async function actualizarProducto(
   }>,
 ) {
   if (datos.precio) {
-    const productoActual = await Producto.findById(id).populate('categoria', 'familia').lean()
+    const productoActual = await Producto.findOne({ _id: { $eq: id } }).populate('categoria', 'familia').lean()
     if (!productoActual || !productoActual.categoria) throw new AppError(404, 'Producto no encontrado')
     validarPrecioPorFamilia((productoActual.categoria as unknown as { familia: string }).familia as Familia, datos.precio)
   }
-  // set + save y no findByIdAndUpdate: corre los validadores del modelo
-  const producto = await Producto.findById(id)
-  await producto?.set(datos).save()
+  // set + save y no findByIdAndUpdate: corre los validadores del modelo sobre lo que cambia
+  const producto = await Producto.findOne({ _id: { $eq: id } })
+  await producto?.set(datos).save({ validateModifiedOnly: true })
   if (!producto) throw new AppError(404, 'Producto no encontrado')
   return producto
 }
@@ -189,6 +195,6 @@ export async function actualizarProducto(
  * Elimina un producto.
  */
 export async function eliminarProducto(id: string) {
-  const producto = await Producto.findByIdAndDelete(id)
+  const producto = await Producto.findOneAndDelete({ _id: { $eq: id } })
   if (!producto) throw new AppError(404, 'Producto no encontrado')
 }

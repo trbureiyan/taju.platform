@@ -1,31 +1,44 @@
 import { useState, useEffect } from 'react'
-import { api } from '../../lib/api'
+import { cargarActivos } from '../../lib/listadoPedidos'
+import { codigoPedido, soloHora } from '../../lib/pedido'
+import { partesBogota } from '../../lib/pedidoAdmin'
+import { fechaEnPalabras } from '../../lib/horario'
 import type { PedidoAdmin } from '../../types'
 import { ETIQUETAS_ESTADO, CLASES_ESTADO } from '../../types'
 
-// ─── Agrupacion por semana ────────────────────────────────────────────────────
+// ─── Agrupacion por semana y dia ──────────────────────────────────────────────
 
-// lunes de la semana ISO de esa fecha - getDay() da domingo=0, por eso el caso especial
-function inicioSemana(fecha: Date): Date {
-  const d = new Date(fecha)
-  const dia = d.getDay()
-  const diff = dia === 0 ? -6 : 1 - dia
-  d.setDate(d.getDate() + diff)
-  d.setHours(0, 0, 0, 0)
-  return d
+// lunes (YYYY-MM-DD) de la semana de esa fecha. La cuenta va en UTC sobre la fecha ya pasada a Colombia: asi el dia
+// no depende de la zona del equipo
+function lunesDe(fecha: string): string {
+  const d = new Date(`${fecha}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7))
+  return d.toISOString().slice(0, 10)
 }
 
 // semana de lunes a domingo: el taller atiende de lunes a viernes y los sabados hasta las 4, los domingos no hay
 // servicio y solo cierra el festivo que cae en lunes (ver HORARIO_SEMANAL y horarioDelDia)
-function etiquetaSemana(lunes: Date): string {
-  const domingo = new Date(lunes)
-  domingo.setDate(lunes.getDate() + 6)
-  const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }
-  return `${lunes.toLocaleDateString('es-CO', opts)} – ${domingo.toLocaleDateString('es-CO', opts)}`
+function etiquetaSemana(lunes: string): string {
+  const domingo = new Date(`${lunes}T00:00:00Z`)
+  domingo.setUTCDate(domingo.getUTCDate() + 6)
+  const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', timeZone: 'UTC' }
+  return `${new Date(`${lunes}T00:00:00Z`).toLocaleDateString('es-CO', opts)} – ${domingo.toLocaleDateString('es-CO', opts)}`
 }
 
-type Grupos = {
-  [semanaISO: string]: { etiqueta: string; pedidos: PedidoAdmin[] }
+type Semana = Map<string, PedidoAdmin[]> // dia YYYY-MM-DD -> pedidos de ese dia, por hora
+
+// se ordena antes de agrupar: los Map conservan el orden de insercion, asi salen ordenadas semanas, dias y horas
+function agruparPorSemanaYDia(pedidos: PedidoAdmin[]): Map<string, Semana> {
+  const semanas = new Map<string, Semana>()
+  const conFecha = pedidos.flatMap((p) => (p.fechaEntrega ? [{ p, instante: new Date(p.fechaEntrega).getTime() }] : []))
+  for (const { p } of conFecha.sort((a, b) => a.instante - b.instante)) {
+    const { fecha } = partesBogota(p.fechaEntrega!)
+    const lunes = lunesDe(fecha)
+    const semana: Semana = semanas.get(lunes) ?? new Map()
+    semana.set(fecha, [...(semana.get(fecha) ?? []), p])
+    semanas.set(lunes, semana)
+  }
+  return semanas
 }
 
 // ─── Pagina ───────────────────────────────────────────────────────────────────
@@ -36,39 +49,19 @@ export function AdminCalendarioPage() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    api
-      .get<PedidoAdmin[]>('/pedidos')
+    cargarActivos()
       .then(setPedidos)
       // texto propio y no el del server o la red: un TypeError de fetch no le dice nada al taller
       .catch(() => setError('No pudimos cargar los pedidos. Recarga la página para intentar de nuevo.'))
       .finally(() => setCargando(false))
   }, [])
 
-  // entregados y cancelados ya no compiten por espacio en el calendario, el taller mira para adelante
+  // entregados y cancelados ya no compiten por espacio en el calendario, el taller mira para adelante.
+  // el filtro se repite aqui por si el server todavia no conoce ?grupo (cliente y server se publican aparte)
   const activos = pedidos.filter((p) => p.estado !== 'entregado' && p.estado !== 'cancelado')
 
-  // agrupa por semana de lunes (ISO string como key ordena cronologico gratis) y separa los sin fecha aparte
-  const { grupos, sinFecha } = activos.reduce<{
-    grupos: Grupos
-    sinFecha: PedidoAdmin[]
-  }>(
-    (acc, p) => {
-      if (!p.fechaEntrega) {
-        acc.sinFecha.push(p)
-        return acc
-      }
-      const lunes = inicioSemana(new Date(p.fechaEntrega))
-      const key = lunes.toISOString().slice(0, 10)
-      if (!acc.grupos[key]) {
-        acc.grupos[key] = { etiqueta: etiquetaSemana(lunes), pedidos: [] }
-      }
-      acc.grupos[key].pedidos.push(p)
-      return acc
-    },
-    { grupos: {}, sinFecha: [] },
-  )
-
-  const semanasOrdenadas = Object.keys(grupos).sort() // ordena por string ISO, que ya es orden cronologico
+  const semanas = agruparPorSemanaYDia(activos)
+  const sinFecha = activos.filter((p) => !p.fechaEntrega)
 
   return (
     <section>
@@ -88,21 +81,27 @@ export function AdminCalendarioPage() {
 
       {!cargando && !error && activos.length > 0 && (
         <div className="flex flex-col gap-8">
-          {semanasOrdenadas.map((key) => {
-            const { etiqueta, pedidos: semPedidos } = grupos[key]
-            return (
-              <div key={key}>
-                <h2 className="text-sm font-semibold text-texto-secundario mb-3 uppercase tracking-wide">
-                  Semana del {etiqueta}
-                </h2>
-                <ul className="flex flex-col gap-3">
-                  {semPedidos.map((p) => (
-                    <PedidoCard key={p._id} pedido={p} />
-                  ))}
-                </ul>
+          {[...semanas].map(([lunes, dias]) => (
+            <div key={lunes}>
+              <h2 className="text-sm font-semibold text-texto-secundario mb-3 uppercase tracking-wide">
+                Semana del {etiquetaSemana(lunes)}
+              </h2>
+              <div className="flex flex-col gap-4">
+                {[...dias].map(([fecha, delDia]) => (
+                  <div key={fecha}>
+                    <h3 className="text-base font-semibold text-texto-principal mb-2 first-letter:uppercase">
+                      {fechaEnPalabras(fecha)}
+                    </h3>
+                    <ul className="flex flex-col gap-3">
+                      {delDia.map((p) => (
+                        <PedidoCard key={p._id} pedido={p} />
+                      ))}
+                    </ul>
+                  </div>
+                ))}
               </div>
-            )
-          })}
+            </div>
+          ))}
 
           {sinFecha.length > 0 && (
             <div>
@@ -128,8 +127,11 @@ export function AdminCalendarioPage() {
 function PedidoCard({ pedido }: { pedido: PedidoAdmin }) {
   return (
     <li className="rounded-tarjeta border border-borde-sutil bg-superficie-base shadow-tarjeta p-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex flex-col gap-0.5">
-        <p className="font-medium text-texto-principal text-sm">{pedido.cliente.email}</p>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        {pedido.fechaEntrega && (
+          <p className="text-sm font-semibold text-texto-principal tabular-nums">{soloHora(pedido.fechaEntrega)}</p>
+        )}
+        <p className="font-medium text-texto-principal text-sm">{pedido.contacto.nombre || codigoPedido(pedido._id)}</p>
         <p className="text-xs text-texto-secundario">
           {pedido.categoria.nombre} · {pedido.cantidad} u · {pedido.dimensiones.valor} cm
         </p>

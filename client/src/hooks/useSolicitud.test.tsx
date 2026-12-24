@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import type { ReactNode } from 'react'
@@ -51,6 +51,13 @@ function llenarMomento3(r: ReturnType<typeof montar>) {
     r.result.current.s.set('telefono', '3192452842')
   })
 }
+
+// reloj fijo (solo la fecha): la fecha elegida en estas pruebas queda dentro del año que se admite
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2098-12-01T12:00:00-05:00'))
+})
+afterEach(() => vi.useRealTimers())
 
 beforeEach(() => {
   vi.mocked(api.postForm).mockReset().mockResolvedValue(pedido({ _id: 'pedido-1abcdef' }))

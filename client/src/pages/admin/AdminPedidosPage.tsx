@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FocusEvent } from 'react'
 import { MessageCircle } from 'lucide-react'
 import { api } from '../../lib/api'
+import { POR_PAGINA_CERRADOS, cargarActivos, cargarCerrados, sinRepetidos } from '../../lib/listadoPedidos'
 import type { PedidoAdmin } from '../../types'
 import { CLASES_ESTADO, ETIQUETAS_ESTADO, ETIQUETAS_MEDIO_PAGO } from '../../types'
 import { Button } from '../../components/ui/Button'
@@ -31,6 +32,8 @@ const ERROR_ACCION = 'No pudimos actualizar el pedido. Prueba de nuevo.'
 
 const AVISO_EN_CURSO = 'Estamos guardando otro cambio. Espera un momento y vuelve a intentarlo.'
 
+const estaCerrado = (p: PedidoAdmin) => p.estado === 'entregado' || p.estado === 'cancelado'
+
 export function AdminPedidosPage() {
   const [pedidos, setPedidos] = useState<PedidoAdmin[]>([])
   const [cargando, setCargando] = useState(true)
@@ -40,15 +43,36 @@ export function AdminPedidosPage() {
   const [acuerdoDe, setAcuerdoDe] = useState<PedidoAdmin | null>(null)
   const [confirmacion, setConfirmacion] = useState<Confirmacion | null>(null)
   const [filtro, setFiltro] = useState<Filtro>('todos')
+  // pagina de cerrados que toca pedir; null cuando ya no quedan
+  const [paginaCerrados, setPaginaCerrados] = useState<number | null>(null)
+  const [cargandoCerrados, setCargandoCerrados] = useState(false)
   const { avisar } = useSnackbar()
 
   useEffect(() => {
-    api
-      .get<PedidoAdmin[]>('/pedidos')
-      .then((crudos) => setPedidos(crudos.map(normalizarPedido)))
+    // si fallan los cerrados, los activos se muestran igual y los cerrados quedan para pedirlos con el boton
+    Promise.all([cargarActivos(), cargarCerrados(1).catch(() => null)])
+      .then(([activos, cerrados]) => {
+        setPedidos(sinRepetidos([...activos, ...(cerrados ?? [])]))
+        if (cerrados === null) setPaginaCerrados(1)
+        else setPaginaCerrados(cerrados.length === POR_PAGINA_CERRADOS ? 2 : null)
+      })
       .catch(() => setError(ERROR_CARGA))
       .finally(() => setCargando(false))
   }, [])
+
+  async function cargarMas() {
+    if (paginaCerrados === null) return
+    setCargandoCerrados(true)
+    try {
+      const lote = await cargarCerrados(paginaCerrados)
+      setPedidos((prev) => sinRepetidos([...prev, ...lote]))
+      setPaginaCerrados(lote.length === POR_PAGINA_CERRADOS ? paginaCerrados + 1 : null)
+    } catch {
+      avisar(ERROR_CARGA, { tono: 'error' })
+    } finally {
+      setCargandoCerrados(false)
+    }
+  }
 
   function reemplazarFila(actualizado: PedidoAdmin) {
     setPedidos((prev) => prev.map((p) => (p._id === actualizado._id ? normalizarPedido(actualizado) : p)))
@@ -104,10 +128,17 @@ export function AdminPedidosPage() {
     )
   }
 
+  // el navegador no desplaza la tabla si el control enfocado ya asoma en parte; con teclado se trae entero.
+  // Solo teclado: mover la tabla al hacer clic dejaria el puntero fuera del boton
+  function traerALaVista(e: FocusEvent<HTMLDivElement>) {
+    if (e.target.matches(':focus-visible')) e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+
   const ahora = new Date()
   const nSinContactar = pedidos.filter(estaSinContactar).length
   const nVencidas = pedidos.filter((p) => estaVencida(p, ahora)).length
-  const visibles = pedidos.filter(
+  // los cerrados van al final, tambien los que se cierran sin recargar (sort es estable: cada grupo conserva su orden)
+  const visibles = [...pedidos].sort((a, b) => Number(estaCerrado(a)) - Number(estaCerrado(b))).filter(
     (p) => filtro === 'todos' || (filtro === 'sin-contactar' ? estaSinContactar(p) : estaVencida(p, ahora)),
   )
   const filtros: { valor: Filtro; texto: string }[] = [
@@ -134,11 +165,11 @@ export function AdminPedidosPage() {
         </div>
       )}
 
-      {!cargando && !error && pedidos.length === 0 && (
+      {!cargando && !error && pedidos.length === 0 && paginaCerrados === null && (
         <p className="text-texto-secundario">No hay pedidos registrados aún.</p>
       )}
 
-      {!cargando && pedidos.length > 0 && (
+      {!cargando && (pedidos.length > 0 || paginaCerrados !== null) && (
         <>
           <div role="group" aria-label="Filtrar pedidos" className="mb-4 flex flex-wrap gap-2">
             {filtros.map((f) => (
@@ -158,7 +189,7 @@ export function AdminPedidosPage() {
             <p className="text-texto-secundario">Ningún pedido en este filtro.</p>
           )}
 
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" onFocus={traerALaVista}>
             <table className="w-full text-sm" aria-label="Pedidos">
               <thead>
                 <tr className="border-b border-borde-medio">
@@ -171,8 +202,7 @@ export function AdminPedidosPage() {
                   <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Cant.</th>
                   <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Fecha</th>
                   <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Acuerdo</th>
-                  <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Estado</th>
-                  <th className="text-left py-3 font-medium text-texto-secundario">Acción</th>
+                  <th className="text-left py-3 font-medium text-texto-secundario bg-superficie-base lg:sticky lg:right-0 lg:w-44 lg:min-w-44 lg:pl-3">Estado y acción</th>
                 </tr>
               </thead>
               <tbody>
@@ -180,19 +210,19 @@ export function AdminPedidosPage() {
                   const siguiente = SIGUIENTE_ESTADO[pedido.estado]
                   const faltan = siguiente ? faltantesParaAvanzar(pedido, siguiente) : []
                   const ocupado = actualizando === pedido._id
-                  const cerrado = pedido.estado === 'entregado' || pedido.estado === 'cancelado'
+                  const cerrado = estaCerrado(pedido)
                   const sinContactar = estaSinContactar(pedido)
                   const idFaltan = `faltan-${pedido._id}`
                   return (
                     <tr
                       key={pedido._id}
-                      className="border-b border-borde-sutil hover:bg-superficie-hundida transition-colors align-top"
+                      className="group border-b border-borde-sutil hover:bg-superficie-hundida transition-colors align-top"
                     >
                       <td className="py-3 pr-4 font-mono text-xs text-texto-secundario">
                         {codigoPedido(pedido._id)}
                       </td>
                       <td className="py-3 pr-4 text-texto-principal">
-                        <p>{pedido.contacto.nombre}</p>
+                        <p className="max-w-[200px] [overflow-wrap:anywhere]">{pedido.contacto.nombre}</p>
                         <a
                           href={enlaceWhatsAppA(pedido.contacto.telefono, mensajeAlCliente(pedido))}
                           target="_blank"
@@ -216,11 +246,11 @@ export function AdminPedidosPage() {
                       </td>
                       <td className="py-3 pr-4 text-texto-principal">{pedido.producto.nombre}</td>
                       <td className="py-3 pr-4 text-texto-principal">{pedido.categoria.nombre}</td>
-                      <td className="py-3 pr-4 text-texto-secundario max-w-[200px] truncate">{pedido.descripcion}</td>
+                      <td className="py-3 pr-4 text-texto-secundario max-w-[140px] truncate">{pedido.descripcion}</td>
                       <td className="py-3 pr-4 text-texto-secundario whitespace-nowrap tabular-nums">
                         {pedido.dimensiones.valor} cm
                         {pedido.dimensiones.esDimensionPersonalizada && (
-                          <span className="ml-1 text-xs text-texto-tenue">(personalizada)</span>
+                          <span className="block text-xs text-texto-tenue">(personalizada)</span>
                         )}
                       </td>
                       <td className="py-3 pr-4 text-texto-principal tabular-nums">{pedido.cantidad}</td>
@@ -231,7 +261,7 @@ export function AdminPedidosPage() {
                           timeZone: 'America/Bogota',
                         })}
                       </td>
-                      <td className="py-3 pr-4 text-xs text-texto-secundario">
+                      <td className="py-3 pr-4 text-xs text-texto-secundario [&>p]:max-w-[220px] [&>p]:min-w-[140px] [&>p]:[overflow-wrap:anywhere]">
                         <p>Deseada: {pedido.fechaDeseada ? fechaConHora(pedido.fechaDeseada) : 'sin fecha'}</p>
                         <p>Acordada: {pedido.fechaEntrega ? fechaConHora(pedido.fechaEntrega) : 'pendiente'}</p>
                         <p>Entrega: {textoEntrega(pedido)}</p>
@@ -241,21 +271,16 @@ export function AdminPedidosPage() {
                             ? `$${pedido.pago.monto.toLocaleString('es-CO')} (${ETIQUETAS_MEDIO_PAGO[pedido.pago.medio]})`
                             : 'pendiente'}
                         </p>
-                        {!cerrado && (
-                          <Button variante="fantasma" tamano="sm" onClick={() => setAcuerdoDe(pedido)}>
-                            Registrar acuerdo
-                          </Button>
-                        )}
                       </td>
-                      <td className="py-3 pr-4">
-                        <span
-                          className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium ${CLASES_ESTADO[pedido.estado]}`}
-                        >
-                          {ETIQUETAS_ESTADO[pedido.estado]}
-                        </span>
-                      </td>
-                      <td className="py-3">
-                        <div className="flex flex-col items-start gap-2">
+                      {/* una sola columna fija: la tabla puede ser mas ancha que la pantalla (#116) y todo lo que se pulsa en
+                          la fila, salvo el WhatsApp de la izquierda, va aqui para que la columna fija no lo tape */}
+                      <td className="py-3 bg-superficie-base group-hover:bg-superficie-hundida lg:sticky lg:right-0 lg:w-44 lg:min-w-44 lg:pl-3">
+                        <div className="flex max-w-44 flex-col items-start gap-2">
+                          <span
+                            className={`inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-xs font-medium ${CLASES_ESTADO[pedido.estado]}`}
+                          >
+                            {ETIQUETAS_ESTADO[pedido.estado]}
+                          </span>
                           {sinContactar && (
                             <Button
                               variante="secundario"
@@ -288,6 +313,11 @@ export function AdminPedidosPage() {
                               {pedido.estado === 'cancelado' ? 'Cancelado' : 'Completado'}
                             </span>
                           )}
+                          {!cerrado && (
+                            <Button variante="fantasma" tamano="sm" onClick={() => setAcuerdoDe(pedido)}>
+                              Registrar acuerdo
+                            </Button>
+                          )}
                           {sePuedeCancelar(pedido.estado) && (
                             <Button
                               variante="fantasma"
@@ -306,6 +336,14 @@ export function AdminPedidosPage() {
               </tbody>
             </table>
           </div>
+
+          {filtro === 'todos' && paginaCerrados !== null && (
+            <div className="mt-4 flex justify-center">
+              <Button variante="secundario" disabled={cargandoCerrados} onClick={cargarMas}>
+                {cargandoCerrados ? 'Cargando…' : paginaCerrados === 1 ? 'Cargar pedidos cerrados' : 'Cargar más pedidos cerrados'}
+              </Button>
+            </div>
+          )}
         </>
       )}
 

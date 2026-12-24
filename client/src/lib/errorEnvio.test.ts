@@ -1,7 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import { ErrorApi } from './api'
 import { mensajeDeErrorDeEnvio, razonDeErrorDeImagen, MENSAJE_ERROR_ENVIO, MENSAJE_SESION_VENCIDA } from './errorEnvio'
-import { MENSAJE_FALTA_FECHA, MENSAJE_FALTA_REFERENCIA, MENSAJE_FECHA_PASADA, mensajeCantidadMinima } from './requisitos'
+import {
+  MENSAJE_FALTA_FECHA,
+  MENSAJE_FALTA_REFERENCIA,
+  MENSAJE_FECHA_LEJANA,
+  MENSAJE_FECHA_PASADA,
+  mensajeCantidadMinima,
+} from './requisitos'
 
 const error = (estado: number, mensaje: string) => new ErrorApi(mensaje, estado)
 
@@ -86,5 +92,11 @@ describe('mensajeDeErrorDeEnvio', () => {
     expect(mensajeDeErrorDeEnvio(new TypeError('Failed to fetch'))).toBe(MENSAJE_ERROR_ENVIO)
     expect(mensajeDeErrorDeEnvio(error(500, 'Error interno del servidor'))).toBe(MENSAJE_ERROR_ENVIO)
     expect(mensajeDeErrorDeEnvio('algo')).toBe(MENSAJE_ERROR_ENVIO)
+  })
+})
+
+describe('requisito de fecha lejana', () => {
+  it('muestra el texto del servidor, no el de fallo de conexion', () => {
+    expect(mensajeDeErrorDeEnvio(new ErrorApi(MENSAJE_FECHA_LEJANA, 400))).toBe(MENSAJE_FECHA_LEJANA)
   })
 })

@@ -1,6 +1,11 @@
 import { ErrorApi } from './api'
 import type { RazonRechazo } from './inspeccionarImagen'
-import { MENSAJE_FALTA_FECHA, MENSAJE_FALTA_REFERENCIA, MENSAJE_FECHA_PASADA } from './requisitos'
+import {
+  MENSAJE_FALTA_FECHA,
+  MENSAJE_FALTA_REFERENCIA,
+  MENSAJE_FECHA_LEJANA,
+  MENSAJE_FECHA_PASADA,
+} from './requisitos'
 
 export const MENSAJE_ERROR_ENVIO =
   'No pudimos enviar tu pedido porque algo falló en la conexión con el taller. Tus datos siguen aquí: prueba de nuevo en unos segundos o escríbenos por WhatsApp.'
@@ -34,7 +39,7 @@ export function razonDeErrorDeImagen(err: unknown): RazonRechazo | null {
 }
 
 // requisitos de server/src/modules/pedidos/pedidos.requisitos.ts; el del minimo lleva un numero, va como patron
-const MENSAJES_FIJOS = [MENSAJE_FALTA_FECHA, MENSAJE_FALTA_REFERENCIA, MENSAJE_FECHA_PASADA]
+const MENSAJES_FIJOS = [MENSAJE_FALTA_FECHA, MENSAJE_FALTA_REFERENCIA, MENSAJE_FECHA_PASADA, MENSAJE_FECHA_LEJANA]
 const PATRON_MINIMO =
   /Este producto se pide desde \d+ unidades: el precio por escala solo aplica a partir de ahí\. Sube la cantidad o escríbenos por WhatsApp si necesitas menos\./g
 

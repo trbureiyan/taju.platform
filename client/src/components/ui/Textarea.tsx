@@ -39,7 +39,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           }
           className={[
             'w-full px-3 py-2 text-sm rounded-campo border bg-campo-fondo text-campo-texto',
-            'placeholder:text-campo-marcador transition-colors resize-y',
+            'placeholder:text-campo-marcador transition-colors resize-y max-h-[40vh]',
             'focus-visible:outline-none focus-visible:shadow-foco',
             error
               ? 'border-error-borde'

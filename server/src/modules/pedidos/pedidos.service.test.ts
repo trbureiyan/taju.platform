@@ -60,7 +60,7 @@ describe('updateEstado', () => {
       { _id: id },
       {
         contactadoEn: new Date(),
-        fechaEntrega: new Date('2026-12-12T17:00:00.000Z'),
+        fechaEntrega: fechaFutura(10),
         pago: { monto: 50000, medio: 'nequi', registradoEn: new Date() },
       },
     )
@@ -71,7 +71,7 @@ describe('updateEstado', () => {
 
     await marcarContactado(id, admin) // recibido -> en_revision en un solo gesto
     await registrarAcuerdo(id, {
-      fechaEntrega: new Date('2026-12-12T17:00:00.000Z'),
+      fechaEntrega: fechaFutura(10),
       pago: { monto: 50000, medio: 'nequi' },
     })
     for (const estado of FLUJO_PEDIDO.slice(2)) {
@@ -289,6 +289,18 @@ describe('crearPedido', () => {
     const { input } = await pedidoBase()
     const archivo = { originalname: 'ref.jpg', size: 10, buffer: Buffer.from([0xff, 0xd8, 0xff]), mimetype: 'image/jpeg' }
     const conArchivo = { ...input, archivos: [archivo as Express.Multer.File] }
+
+    // ninguna subida termina hasta que las dos empezaron: sin esto, en una maquina lenta el perdedor veia la
+    // reserva en el chequeo previo, no subia nada y la prueba fallaba de forma intermitente
+    let enSubida = 0
+    let soltar!: () => void
+    const lasDos = new Promise<void>((resolve) => (soltar = resolve))
+    const subir = async () => {
+      if (++enSubida === 2) soltar()
+      await lasDos
+      return { url: 'https://res.cloudinary.test/taju/pedidos/ref.jpg', publicId: 'taju/pedidos/ref' }
+    }
+    vi.mocked(subirImagen).mockImplementationOnce(subir).mockImplementationOnce(subir)
 
     const resultados = await Promise.allSettled([crearPedido(conArchivo), crearPedido(conArchivo)])
 
@@ -516,6 +528,47 @@ describe('getAllPedidos — paginación', () => {
   })
 })
 
+describe('getAllPedidos — grupo', () => {
+  async function unoPorEstado() {
+    const { input } = await pedidoBase()
+    const estados: EstadoPedido[] = ['recibido', 'confirmado', 'entregado', 'cancelado']
+    for (const [i, estado] of estados.entries()) {
+      const pedido = await crearPedido({ ...input, cantidad: i + 1 })
+      await Pedido.updateOne({ _id: pedido._id }, { estado })
+    }
+  }
+
+  const estadosDe = (pedidos: { estado: string }[]) => pedidos.map((p) => p.estado).sort()
+
+  it("'activos' deja fuera entregados y cancelados", async () => {
+    await unoPorEstado()
+    expect(estadosDe(await getAllPedidos(100, 1, 'activos'))).toEqual(['confirmado', 'recibido'])
+  })
+
+  it("'cerrados' trae solo entregados y cancelados", async () => {
+    await unoPorEstado()
+    expect(estadosDe(await getAllPedidos(100, 1, 'cerrados'))).toEqual(['cancelado', 'entregado'])
+  })
+
+  // en una sola lectura: paginando, un pedido que se cerraba entre dos paginas dejaba otro sin cargar
+  it("'activos' llega completo, sin paginar", async () => {
+    const { input } = await pedidoBase()
+    for (let i = 1; i <= 3; i++) await crearPedido({ ...input, cantidad: i })
+    expect(await getAllPedidos(2, 1, 'activos')).toHaveLength(3)
+  })
+
+  it('un pedido activo antiguo no lo tapan los cerrados mas nuevos', async () => {
+    const { input } = await pedidoBase()
+    const antiguo = await crearPedido({ ...input, cantidad: 1 })
+    for (let i = 2; i <= 4; i++) {
+      const pedido = await crearPedido({ ...input, cantidad: i })
+      await Pedido.updateOne({ _id: pedido._id }, { estado: 'entregado' })
+    }
+    const activos = await getAllPedidos(2, 1, 'activos')
+    expect(activos.map((p) => String(p._id))).toEqual([String(antiguo._id)])
+  })
+})
+
 // ─── Compuertas, contacto, acuerdo y cancelacion del cliente ─────────────────
 
 describe('compuertas de updateEstado', () => {
@@ -548,7 +601,7 @@ describe('compuertas de updateEstado', () => {
 
   it('un domicilio sin direccion no se confirma', async () => {
     const id = await solicitudEn('en_revision', { entregaMetodo: 'domicilio', entregaDetalle: '' })
-    await registrarAcuerdo(id, { fechaEntrega: new Date('2026-12-12T17:00:00.000Z') })
+    await registrarAcuerdo(id, { fechaEntrega: fechaFutura(10) })
     await Pedido.updateOne({ _id: id }, { contactadoEn: new Date() })
 
     const error = await errorDe(updateEstado(id, 'confirmado', admin))
@@ -560,7 +613,7 @@ describe('compuertas de updateEstado', () => {
   it('confirma cuando hay contacto, fecha acordada y entrega', async () => {
     const id = await solicitudEn('en_revision')
     await marcarContactado(id, admin)
-    await registrarAcuerdo(id, { fechaEntrega: new Date('2026-12-12T17:00:00.000Z') })
+    await registrarAcuerdo(id, { fechaEntrega: fechaFutura(10) })
 
     await updateEstado(id, 'confirmado', admin)
 
@@ -570,7 +623,9 @@ describe('compuertas de updateEstado', () => {
   it('la fecha de entrega acordada no se valida contra el calendario: un domingo confirma', async () => {
     const id = await solicitudEn('en_revision')
     await Pedido.updateOne({ _id: id }, { contactadoEn: new Date() })
-    await registrarAcuerdo(id, { fechaEntrega: new Date('2030-01-06T15:00:00.000Z') })
+    const domingo = fechaFutura(7)
+    domingo.setUTCDate(domingo.getUTCDate() + ((7 - domingo.getUTCDay()) % 7))
+    await registrarAcuerdo(id, { fechaEntrega: domingo })
     const confirmado = await updateEstado(id, 'confirmado', admin)
     expect(confirmado!.estado).toBe('confirmado')
   })
@@ -635,6 +690,8 @@ describe('marcarContactado', () => {
 })
 
 describe('registrarAcuerdo', () => {
+  const acordada = fechaFutura(12)
+
   async function recien() {
     const { input } = await pedidoBase()
     return (await crearPedido(input)).id as string
@@ -644,13 +701,13 @@ describe('registrarAcuerdo', () => {
     const id = await recien()
 
     await registrarAcuerdo(id, {
-      fechaEntrega: new Date('2026-12-14T15:00:00.000Z'),
+      fechaEntrega: acordada,
       entrega: { metodo: 'domicilio', detalle: 'Cra 5 # 10-20' },
       pago: { monto: 50000, medio: 'bancolombia' },
     })
 
     const pedido = await Pedido.findById(id).lean()
-    expect(pedido!.fechaEntrega!.toISOString()).toBe('2026-12-14T15:00:00.000Z')
+    expect(pedido!.fechaEntrega!.toISOString()).toBe(acordada.toISOString())
     expect(pedido!.entrega).toEqual({ metodo: 'domicilio', detalle: 'Cra 5 # 10-20' })
     expect(pedido!.pago).toMatchObject({ monto: 50000, medio: 'bancolombia' })
     expect(pedido!.pago!.registradoEn).toBeInstanceOf(Date)
@@ -658,7 +715,7 @@ describe('registrarAcuerdo', () => {
 
   it('null en fechaEntrega la borra y omitirla no la toca', async () => {
     const id = await recien()
-    await registrarAcuerdo(id, { fechaEntrega: new Date('2026-12-14T15:00:00.000Z') })
+    await registrarAcuerdo(id, { fechaEntrega: acordada })
 
     await registrarAcuerdo(id, { pago: { monto: 1000, medio: 'efectivo' } })
     expect((await Pedido.findById(id).lean())!.fechaEntrega).not.toBeNull()
@@ -710,12 +767,12 @@ describe('registrarAcuerdo', () => {
       const id = await confirmado()
 
       await registrarAcuerdo(id, {
-        fechaEntrega: new Date('2026-12-19T17:00:00.000Z'),
+        fechaEntrega: acordada,
         entrega: { metodo: 'domicilio', detalle: 'Cra 5 # 10-20' },
       })
 
       const pedido = (await Pedido.findById(id).lean())!
-      expect(pedido.fechaEntrega!.toISOString()).toBe('2026-12-19T17:00:00.000Z')
+      expect(pedido.fechaEntrega!.toISOString()).toBe(acordada.toISOString())
       expect(pedido.entrega).toEqual({ metodo: 'domicilio', detalle: 'Cra 5 # 10-20' })
     })
   })
@@ -798,12 +855,12 @@ describe('concurrencia sobre el mismo pedido', () => {
     const clienteId = cliente.id as string
 
     // el taller lee el pedido; antes de que guarde, la cancelacion del cliente llega completa
-    const findByIdReal = Pedido.findById.bind(Pedido)
-    vi.spyOn(Pedido, 'findById').mockImplementationOnce((async () => {
-      const leido = await findByIdReal(id)
+    const findOneReal = Pedido.findOne.bind(Pedido)
+    vi.spyOn(Pedido, 'findOne').mockImplementationOnce((async () => {
+      const leido = await findOneReal({ _id: id })
       await cancelarMiPedido(id, clienteId)
       return leido
-    }) as unknown as typeof Pedido.findById)
+    }) as unknown as typeof Pedido.findOne)
 
     const error = await updateEstado(id, 'en_revision', admin).catch((e: unknown) => e)
 

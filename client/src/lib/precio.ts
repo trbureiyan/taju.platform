@@ -5,16 +5,18 @@ import type { Precio } from '../types'
  * Para la familia superficies (escalas) muestra "Desde $X c/u (mín. N unidades)" apuntando
  * a la escala de menor cantidad mínima — que es el precio de entrada real, no el más bajo posible.
  * Para precio unitario fijo muestra "$X". Si no hay precio definido devuelve "Precio a consultar".
- * @param precio - Objeto Precio con unitario y/o escalas.
+ * @param precio - Objeto Precio con unitario y/o escalas. Puede faltar o venir incompleto en documentos
+ * antiguos, que la API entrega tal como están guardados.
  * @returns Cadena lista para mostrar en la UI.
  */
-export function formatearPrecio(precio: Precio): string {
-  if (precio.escalas.length > 0) {
+export function formatearPrecio(precio?: Partial<Precio> | null): string {
+  const escalas = precio?.escalas ?? []
+  if (escalas.length > 0) {
     // la escala de menor cantidad minima es el punto de entrada real - "desde" apunta ahi, no al precio mas bajo posible
-    const entrada = [...precio.escalas].sort((a, b) => a.cantidadMinima - b.cantidadMinima)[0]
+    const entrada = [...escalas].sort((a, b) => a.cantidadMinima - b.cantidadMinima)[0]
     return `Desde $${entrada.precioUnitario.toLocaleString('es-CO')} c/u (mín. ${entrada.cantidadMinima} unidades)`
   }
-  if (precio.unitario != null) {
+  if (precio?.unitario != null) {
     return `$${precio.unitario.toLocaleString('es-CO')}`
   }
   return 'Precio a consultar'

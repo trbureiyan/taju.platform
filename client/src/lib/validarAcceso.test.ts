@@ -12,6 +12,7 @@ describe('validarNombre', () => {
   it.each([[''], ['   '], ['A'], [' A ']])('rechaza %j', (v) => expect(validarNombre(v)).not.toBeNull())
   it.each([['Al'], ['  Ana  '], ['A'.repeat(120)]])('acepta %j', (v) => expect(validarNombre(v)).toBeNull())
   it('rechaza más de 120 caracteres', () => expect(validarNombre('A'.repeat(121))).toMatch(/120/))
+  it.each([['1234'], ['$%&']])('exige al menos una letra: %j', (v) => expect(validarNombre(v)).toMatch(/letra/))
 })
 
 describe('validarCorreo', () => {
@@ -28,6 +29,10 @@ describe('validarCorreo', () => {
 })
 
 describe('validarContrasena', () => {
+  it('no acepta solo espacios, pero sí una frase con espacios', () => {
+    expect(validarContrasena('          ')).toMatch(/espacios/)
+    expect(validarContrasena('una frase larga')).toBeNull()
+  })
   it('pide una contraseña si está vacía', () => expect(validarContrasena('')).not.toBeNull())
   it('con 7 caracteres dice cuántos lleva', () => expect(validarContrasena('1234567')).toMatch(/Ahora tiene 7/))
   it('con 8 es válida', () => expect(validarContrasena('12345678')).toBeNull())

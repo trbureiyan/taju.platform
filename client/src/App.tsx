@@ -3,6 +3,7 @@ import { LazyMotion, MotionConfig } from 'motion/react'
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { Analytics } from '@vercel/analytics/react'
 import { SpeedInsights } from '@vercel/speed-insights/react'
+import { sinIdentificadores } from './lib/analitica'
 import { AuthProvider } from './contexts/AuthContext'
 import { SnackbarProvider } from './components/ui/Snackbar'
 import { Layout } from './components/shared/Layout'
@@ -130,8 +131,8 @@ export default function App() {
           </BrowserRouter>
         </LazyMotion>
       </MotionConfig>
-      <Analytics />
-      <SpeedInsights />
+      <Analytics beforeSend={sinIdentificadores} />
+      <SpeedInsights beforeSend={sinIdentificadores} />
     </AuthProvider>
   )
 }

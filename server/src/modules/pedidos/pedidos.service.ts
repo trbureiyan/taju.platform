@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import mongoose, { Types } from 'mongoose'
+import mongoose, { Types, type HydratedDocument } from 'mongoose'
 import { Pedido, type IPedido } from '../../models/Pedido.js'
 import { Categoria } from '../../models/Categoria.js'
 import { Producto } from '../../models/Producto.js'
@@ -8,7 +8,7 @@ import { IdempotenciaPedido } from '../../models/IdempotenciaPedido.js'
 import { subirImagen, eliminarImagen } from '../../lib/cloudinary.js'
 import { FLUJO_PEDIDO, type EstadoPedido, type Familia, type MedioPago, type MetodoEntrega, type TipoImagen } from '../../types/index.js'
 import { AppError } from '../../lib/errors.js'
-import { cantidadMinimaDe, faltantesDeSolicitud } from './pedidos.requisitos.js'
+import { cantidadMinimaDe, faltantesDeSolicitud, limiteDeFecha } from './pedidos.requisitos.js'
 
 // ─── Creacion ─────────────────────────────────────────────────────────────────
 
@@ -44,6 +44,20 @@ function claveIdempotencia(input: CrearPedidoInput): string {
   return createHash('sha256').update(JSON.stringify(partes)).digest('hex')
 }
 
+// un pedido cancelado deja de contar como duplicado y se puede volver a enviar sin esperar: el estado y la reserva
+// se confirman juntos o ninguno. connection.transaction y no session.withTransaction: si reintenta, devuelve el
+// documento a como estaba para que el save vuelva a escribirlo
+async function guardarCancelacion(pedido: HydratedDocument<IPedido>) {
+  await mongoose.connection.transaction(async (session) => {
+    await pedido.save({ session })
+    await IdempotenciaPedido.deleteMany({ pedido: pedido._id }, { session })
+  })
+}
+
+// el formulario del taller no maneja segundos: reenviar la fecha guardada no es cambiarla
+const mismoMinuto = (a: Date, b: Date | null | undefined) =>
+  !!b && Math.floor(a.getTime() / 60_000) === Math.floor(b.getTime() / 60_000)
+
 function esClaveDuplicada(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: number }).code === 11000
 }
@@ -75,13 +89,13 @@ interface CrearPedidoInput {
  */
 export async function crearPedido(input: CrearPedidoInput) {
   // no se puede pedir sobre una categoria borrada ni pausada - evita pedidos huerfanos de algo que ya no se vende
-  const categoria = await Categoria.findById(input.categoriaId)
+  const categoria = await Categoria.findOne({ _id: { $eq: input.categoriaId } })
   if (!categoria || !categoria.activo) {
     throw new AppError(400, 'Categoría no encontrada o inactiva')
   }
 
   // sin esto dos pedidos de productos distintos en la misma categoria quedan indistinguibles para el admin
-  const producto = await Producto.findById(input.productoId)
+  const producto = await Producto.findOne({ _id: { $eq: input.productoId } })
   if (!producto || !producto.activo) {
     throw new AppError(400, 'Producto no encontrado o inactivo')
   }
@@ -97,7 +111,7 @@ export async function crearPedido(input: CrearPedidoInput) {
   if (faltan.length > 0) throw new AppError(400, faltan.join(' '))
 
   // el nombre viaja como snapshot en el pedido; sin cuenta no hay a quien escribirle ni de quien es el pedido
-  const cliente = await Usuario.findById(input.clienteId).select('nombre').lean()
+  const cliente = await Usuario.findOne({ _id: { $eq: input.clienteId } }).select('nombre').lean()
   if (!cliente) {
     throw new AppError(401, 'No encontramos tu cuenta. Vuelve a ingresar e inténtalo de nuevo.')
   }
@@ -245,12 +259,12 @@ function armarPedido(
 const PROYECCION_SIN_ACTOR = { 'historialEstados.actor': 0 }
 
 export async function getMisPedidos(clienteId: string) {
-  return Pedido.find({ cliente: clienteId }, PROYECCION_SIN_ACTOR).sort({ fechaSolicitud: -1 }).lean()
+  return Pedido.find({ cliente: { $eq: clienteId } }, PROYECCION_SIN_ACTOR).sort({ fechaSolicitud: -1 }).lean()
 }
 
 // el filtro por clienteId no es solo prolijidad: es lo unico que impide que un cliente lea el pedido de otro
 export async function getPedidoById(pedidoId: string, clienteId: string) {
-  const pedido = await Pedido.findOne({ _id: pedidoId, cliente: clienteId }, PROYECCION_SIN_ACTOR).lean()
+  const pedido = await Pedido.findOne({ _id: { $eq: pedidoId }, cliente: { $eq: clienteId } }, PROYECCION_SIN_ACTOR).lean()
   if (!pedido) throw new AppError(404, 'Pedido no encontrado')
   return pedido
 }
@@ -270,24 +284,36 @@ const TRANSICIONES: Record<EstadoPedido, readonly EstadoPedido[]> = {
 }
 
 const LIMITE_MAXIMO_ADMIN = 100
+const ESTADOS_CERRADOS: readonly EstadoPedido[] = ['entregado', 'cancelado']
+
+/** 'activos' son los que aun piden trabajo; 'cerrados', los entregados y cancelados. */
+export type GrupoPedidos = 'activos' | 'cerrados'
+
+const FILTRO_POR_GRUPO = {
+  activos: { estado: { $nin: ESTADOS_CERRADOS } },
+  cerrados: { estado: { $in: ESTADOS_CERRADOS } },
+}
 
 /**
  * Lista pedidos del panel de taller con paginación.
  * @param limite - Pedidos por página. Default 50, máximo 100. Valores fuera de rango se sanitizan.
+ *   No aplica a los activos, que llegan completos.
  * @param pagina - Página a devolver (base 1). Default 1. Valores menores a 1 se tratan como 1.
+ * @param grupo - Acota a activos o cerrados. Sin él, todos.
  * @returns Array de pedidos ordenados por fechaSolicitud desc, _id desc como desempate.
  */
 // sin filtro de cliente: esta vista es solo para el rol administrador (ver requireRol en las rutas)
-export async function getAllPedidos(limite = 50, pagina = 1) {
+export async function getAllPedidos(limite = 50, pagina = 1, grupo?: GrupoPedidos) {
   const limiteSanitizado = Math.min(Math.max(1, limite), LIMITE_MAXIMO_ADMIN)
   const paginaSanitizada = Math.max(1, pagina)
-  return Pedido.find()
+  const consulta = Pedido.find(grupo ? FILTRO_POR_GRUPO[grupo] : {})
     // _id como desempate: dos pedidos con la misma fechaSolicitud mantienen orden total y estable entre páginas
     .sort({ fechaSolicitud: -1, _id: -1 })
-    .skip((paginaSanitizada - 1) * limiteSanitizado)
-    .limit(limiteSanitizado)
     .populate('cliente', 'email')
-    .lean()
+  // los activos van en una sola lectura: paginados, uno que se cierra entre dos paginas corre a los demas y deja
+  // alguno sin cargar. Son los que el taller tiene entre manos, no crecen como el historico
+  if (grupo !== 'activos') consulta.skip((paginaSanitizada - 1) * limiteSanitizado).limit(limiteSanitizado)
+  return consulta.lean()
 }
 
 export interface CambiosAcuerdo {
@@ -297,7 +323,6 @@ export interface CambiosAcuerdo {
   pago?: { monto: number; medio: MedioPago }
 }
 
-const ESTADOS_CERRADOS: readonly EstadoPedido[] = ['entregado', 'cancelado']
 
 /**
  * Registra lo que TaJu y el cliente acordaron por fuera: fecha, entrega y anticipo.
@@ -305,12 +330,18 @@ const ESTADOS_CERRADOS: readonly EstadoPedido[] = ['entregado', 'cancelado']
  * @throws AppError(404) si el pedido no existe; AppError(409) si ya esta entregado o cancelado.
  */
 export async function registrarAcuerdo(pedidoId: string, cambios: CambiosAcuerdo) {
-  const pedido = await Pedido.findById(pedidoId)
+  const pedido = await Pedido.findOne({ _id: { $eq: pedidoId } })
   if (!pedido) throw new AppError(404, 'Pedido no encontrado')
   if (ESTADOS_CERRADOS.includes(pedido.estado)) {
     throw new AppError(409, 'Este pedido ya está cerrado y no admite cambios')
   }
 
+  // solo se revisa una fecha nueva: un pedido ya vencido tiene que seguir editable
+  if (cambios.fechaEntrega && !mismoMinuto(cambios.fechaEntrega, pedido.fechaEntrega)) {
+    const ahora = new Date()
+    if (cambios.fechaEntrega < ahora) throw new AppError(400, 'La fecha acordada ya pasó.')
+    if (cambios.fechaEntrega >= limiteDeFecha(ahora)) throw new AppError(400, 'La fecha acordada no puede pasar de un año.')
+  }
   if (cambios.fechaEntrega !== undefined) pedido.fechaEntrega = cambios.fechaEntrega
   if (cambios.entrega) pedido.entrega = cambios.entrega
   // el anticipo lleva su propia fecha de registro: la plataforma deja constancia, no mueve dinero
@@ -329,7 +360,7 @@ export async function registrarAcuerdo(pedidoId: string, cambios: CambiosAcuerdo
 
   await pedido.save()
   // populate('cliente', 'email').lean() para igualar el contrato de retorno de updateEstado
-  return Pedido.findById(pedidoId).populate('cliente', 'email').lean()
+  return Pedido.findById(pedido._id).populate('cliente', 'email').lean()
 }
 
 /**
@@ -338,7 +369,7 @@ export async function registrarAcuerdo(pedidoId: string, cambios: CambiosAcuerdo
  * @throws AppError(404) si no existe; AppError(409) si ya esta entregado o cancelado.
  */
 export async function marcarContactado(pedidoId: string, actorId: string) {
-  const pedido = await Pedido.findById(pedidoId)
+  const pedido = await Pedido.findOne({ _id: { $eq: pedidoId } })
   if (!pedido) throw new AppError(404, 'Pedido no encontrado')
   if (ESTADOS_CERRADOS.includes(pedido.estado)) throw new AppError(409, 'Este pedido ya está cerrado')
 
@@ -356,7 +387,7 @@ export async function marcarContactado(pedidoId: string, actorId: string) {
   }
 
   await pedido.save()
-  return Pedido.findById(pedidoId).populate('cliente', 'email').lean()
+  return Pedido.findById(pedido._id).populate('cliente', 'email').lean()
 }
 
 const ESTADOS_CANCELABLES_POR_CLIENTE: readonly EstadoPedido[] = ['recibido', 'en_revision']
@@ -367,11 +398,11 @@ const ESTADOS_CANCELABLES_POR_CLIENTE: readonly EstadoPedido[] = ['recibido', 'e
  *         AppError(409) si ya esta confirmada o mas adelante: eso se habla por WhatsApp.
  */
 export async function cancelarMiPedido(pedidoId: string, clienteId: string) {
-  const pedido = await Pedido.findOne({ _id: pedidoId, cliente: clienteId })
+  const pedido = await Pedido.findOne({ _id: { $eq: pedidoId }, cliente: { $eq: clienteId } })
   if (!pedido) throw new AppError(404, 'Pedido no encontrado')
 
   // doble clic o reintento de red: ya esta cancelado, no hay nada mas que hacer ni un segundo historial
-  if (pedido.estado === 'cancelado') return Pedido.findById(pedidoId, PROYECCION_SIN_ACTOR).lean()
+  if (pedido.estado === 'cancelado') return Pedido.findById(pedido._id, PROYECCION_SIN_ACTOR).lean()
 
   if (!ESTADOS_CANCELABLES_POR_CLIENTE.includes(pedido.estado)) {
     throw new AppError(409, 'Tu pedido ya está confirmado. Escríbenos por WhatsApp y lo revisamos contigo.')
@@ -385,8 +416,8 @@ export async function cancelarMiPedido(pedidoId: string, clienteId: string) {
     fecha: new Date(),
     actor: new Types.ObjectId(clienteId),
   })
-  await pedido.save()
-  return Pedido.findById(pedidoId, PROYECCION_SIN_ACTOR).lean()
+  await guardarCancelacion(pedido)
+  return Pedido.findById(pedido._id, PROYECCION_SIN_ACTOR).lean()
 }
 
 /**
@@ -419,7 +450,7 @@ export async function updateEstado(
   actorId: string,
   confirmarDimensionPersonalizada = false,
 ) {
-  const pedido = await Pedido.findById(pedidoId)
+  const pedido = await Pedido.findOne({ _id: { $eq: pedidoId } })
   if (!pedido) throw new AppError(404, 'Pedido no encontrado')
 
   // solo se avanza un paso a la vez o se cancela; nada de saltarse "en_produccion" ni retroceder
@@ -453,6 +484,7 @@ export async function updateEstado(
     actor: new Types.ObjectId(actorId),
   })
 
-  await pedido.save()
-  return Pedido.findById(pedidoId).populate('cliente', 'email').lean()
+  if (nuevoEstado === 'cancelado') await guardarCancelacion(pedido)
+  else await pedido.save()
+  return Pedido.findById(pedido._id).populate('cliente', 'email').lean()
 }
