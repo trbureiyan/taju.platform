@@ -96,9 +96,13 @@ export async function crearPedido(input: CrearPedidoInput) {
 
   // sin esto dos pedidos de productos distintos en la misma categoria quedan indistinguibles para el admin
   const producto = await Producto.findOne({ _id: { $eq: input.productoId } })
-  if (!producto || !producto.activo) {
+  // la categoria llega del cliente: sin comparar, un pedido tomaba la familia (y sus requisitos) de otra categoria
+  if (!producto || !producto.activo || !producto.categoria.equals(categoria._id)) {
     throw new AppError(400, 'Producto no encontrado o inactivo')
   }
+  // una medida fuera de las de la categoria es personalizada aunque el envio diga que no: exige confirmacion del taller
+  const esDimensionPersonalizada =
+    input.esDimensionPersonalizada || !categoria.dimensionesBase.some((d) => d.valor === input.dimensionValor)
 
   // antes de subir nada a Cloudinary: una solicitud incompleta no debe gastar subidas
   const faltan = faltantesDeSolicitud({
@@ -116,7 +120,7 @@ export async function crearPedido(input: CrearPedidoInput) {
     throw new AppError(401, 'No encontramos tu cuenta. Vuelve a ingresar e inténtalo de nuevo.')
   }
 
-  const clave = claveIdempotencia(input)
+  const clave = claveIdempotencia({ ...input, esDimensionPersonalizada })
 
   // chequeo barato fuera de la transaccion: corta el reintento secuencial antes de gastar subidas a Cloudinary.
   // no es la garantia - dos requests simultaneos pasan este punto juntos, eso lo resuelve la transaccion de abajo
@@ -170,7 +174,10 @@ export async function crearPedido(input: CrearPedidoInput) {
         [{ _id: clave, pedido: pedidoId, expiraEn: new Date(ahora.getTime() + VENTANA_IDEMPOTENCIA_MS) }],
         { session },
       )
-      await Pedido.create([armarPedido(pedidoId, input, producto, categoria, cliente, imagenesReferencia)], { session })
+      await Pedido.create(
+        [armarPedido(pedidoId, { ...input, esDimensionPersonalizada }, producto, categoria, cliente, imagenesReferencia)],
+        { session },
+      )
     })
   } catch (err) {
     // [DECISION] withTransaction puede lanzar por UnknownTransactionCommitResult aunque el commit haya

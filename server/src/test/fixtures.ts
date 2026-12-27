@@ -19,7 +19,12 @@ export async function crearCatalogoYCliente(
     escalas: [],
   },
 ) {
-  const categoria = await Categoria.create({ nombre: 'Toppers de acrílico', familia })
+  const categoria = await Categoria.create({
+    nombre: 'Toppers de acrílico',
+    familia,
+    // la medida de inputPedido: sin ella cada pedido de prueba contaria como personalizado
+    dimensionesBase: [{ etiqueta: 'media libra', valor: 22 }],
+  })
   const producto = await Producto.create({
     nombre: 'Topper nombre en espejo dorado',
     categoria: categoria._id,
