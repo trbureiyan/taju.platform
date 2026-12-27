@@ -32,19 +32,20 @@ export function formatearPrecio(precio?: Partial<Precio> | null): string {
  * @returns Objeto { total, unitario } o null si no hay información suficiente para cotizar.
  */
 export function calcularPrecioTotal(
-  precio: Precio,
+  precio: Partial<Precio> | null | undefined,
   cantidad: number
 ): { total: number; unitario: number } | null {
-  if (precio.escalas.length > 0) {
+  const escalas = precio?.escalas ?? []
+  if (escalas.length > 0) {
     // la escala aplicable es la de mayor cantidadMinima que la cantidad pedida todavia cubre
-    const aplicable = [...precio.escalas]
+    const aplicable = [...escalas]
       .sort((a, b) => a.cantidadMinima - b.cantidadMinima)
       .filter((e) => cantidad >= e.cantidadMinima)
       .pop()
     if (!aplicable) return null
     return { total: aplicable.precioUnitario * cantidad, unitario: aplicable.precioUnitario }
   }
-  if (precio.unitario != null) {
+  if (precio?.unitario != null) {
     return { total: precio.unitario * cantidad, unitario: precio.unitario }
   }
   return null
@@ -60,12 +61,13 @@ export type PartesPrecio =
  * @param precio - Objeto Precio con unitario y/o escalas.
  * @returns Unidad, escala (con el punto de entrada: la escala de menor mínimo) o "consultar".
  */
-export function partesPrecio(precio: Precio): PartesPrecio {
-  if (precio.escalas.length > 0) {
-    const entrada = [...precio.escalas].sort((a, b) => a.cantidadMinima - b.cantidadMinima)[0]
+export function partesPrecio(precio?: Partial<Precio> | null): PartesPrecio {
+  const escalas = precio?.escalas ?? []
+  if (escalas.length > 0) {
+    const entrada = [...escalas].sort((a, b) => a.cantidadMinima - b.cantidadMinima)[0]
     return { tipo: 'escala', valor: entrada.precioUnitario, minimo: entrada.cantidadMinima }
   }
-  if (precio.unitario != null) return { tipo: 'unidad', valor: precio.unitario }
+  if (precio?.unitario != null) return { tipo: 'unidad', valor: precio.unitario }
   return { tipo: 'consultar' }
 }
 
@@ -74,7 +76,7 @@ export function partesPrecio(precio: Precio): PartesPrecio {
  * @param precio - Objeto Precio.
  * @returns El precio unitario o el de entrada de la escala; null si no tiene precio.
  */
-export function precioParaOrden(precio: Precio): number | null {
+export function precioParaOrden(precio?: Partial<Precio> | null): number | null {
   const partes = partesPrecio(precio)
   return partes.tipo === 'consultar' ? null : partes.valor
 }

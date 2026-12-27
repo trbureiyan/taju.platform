@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AdminCatalogoPage } from './AdminCatalogoPage'
 import { api, ErrorApi } from '../../lib/api'
@@ -161,5 +161,217 @@ describe('AdminCatalogoPage: productos antiguos', () => {
 
     expect(api.patch).toHaveBeenCalledWith('/productos/Antiguo', { activo: false })
     expect(within(fila('Antiguo')).getByRole('button', { name: 'Activar' })).toBeInTheDocument()
+  })
+})
+
+describe('AdminCatalogoPage: editar un producto', () => {
+  const topper = {
+    _id: 'p1',
+    nombre: 'Topper dorado',
+    descripcionTecnica: 'Acrílico 3 mm',
+    categoria: toppers,
+    especificacionesTecnicas: { material: 'acrilico' },
+    imagenes: [],
+    precio: { unitario: 45000, escalas: [] },
+    activo: true,
+  } as unknown as Producto
+  const sticker = {
+    ...topper,
+    _id: 'p2',
+    nombre: 'Sticker',
+    categoria: stickers,
+    precio: { unitario: null, escalas: [{ cantidadMinima: 12, precioUnitario: 900 }] },
+  } as unknown as Producto
+
+  beforeEach(() => {
+    vi.mocked(api.get).mockImplementation(async (ruta: string) => (ruta === '/categorias' ? [toppers, stickers] : [topper, sticker]) as never)
+  })
+
+  async function editar(nombre: string) {
+    render(<AdminCatalogoPage />)
+    const fila = await screen.findByRole('listitem', { name: nombre })
+    await userEvent.click(within(fila).getByRole('button', { name: 'Editar' }))
+    return within(screen.getByRole('form', { name: `Editar ${nombre}` }))
+  }
+
+  it('llega con los datos guardados y cambia el precio enviando solo el precio', async () => {
+    vi.mocked(api.patch).mockResolvedValueOnce({ ...topper, categoria: 'cat-toppers', precio: { unitario: 50000, escalas: [] } })
+    const form = await editar('Topper dorado')
+    expect(form.getByLabelText('Nombre')).toHaveValue('Topper dorado')
+    expect(form.getByLabelText('Valor de la especificación')).toHaveValue('acrilico')
+    const precio = form.getByLabelText('Precio unitario (pesos)')
+    expect(precio).toHaveValue('45.000')
+
+    await userEvent.clear(precio)
+    await userEvent.type(precio, '50.000')
+    await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(api.patch).toHaveBeenCalledWith('/productos/p1', { precio: { unitario: 50000, escalas: [] } })
+    // vuelve a la fila, con la categoria intacta y el precio nuevo
+    expect(await screen.findByText(/Toppers \/ Cumpleaños · \$50\.000/)).toBeInTheDocument()
+    expect(within(screen.getByRole('listitem', { name: 'Topper dorado' })).getByRole('button', { name: 'Editar' })).toHaveFocus()
+  })
+
+  it('en superficies edita las escalas', async () => {
+    vi.mocked(api.patch).mockResolvedValueOnce({ ...sticker, categoria: 'cat-stickers' })
+    const form = await editar('Sticker')
+    await userEvent.click(form.getByRole('button', { name: 'Agregar escala' }))
+    await userEvent.type(form.getAllByLabelText('Desde (unidades)')[1], '50')
+    await userEvent.type(form.getAllByLabelText('Precio por unidad (pesos)')[1], '700')
+    await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(api.patch).toHaveBeenCalledWith('/productos/p2', {
+      precio: { unitario: null, escalas: [{ cantidadMinima: 12, precioUnitario: 900 }, { cantidadMinima: 50, precioUnitario: 700 }] },
+    })
+  })
+
+  it('cancelar, o guardar sin tocar nada, no envia peticiones', async () => {
+    let form = await editar('Topper dorado')
+    await userEvent.type(form.getByLabelText('Nombre'), ' nuevo')
+    await userEvent.click(form.getByRole('button', { name: 'Cancelar' }))
+    const fila = screen.getByRole('listitem', { name: 'Topper dorado' })
+
+    await userEvent.click(within(fila).getByRole('button', { name: 'Editar' }))
+    form = within(screen.getByRole('form', { name: 'Editar Topper dorado' }))
+    expect(form.getByLabelText('Nombre')).toHaveValue('Topper dorado')
+    await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(api.patch).not.toHaveBeenCalled()
+    expect(screen.queryByRole('form', { name: 'Editar Topper dorado' })).not.toBeInTheDocument()
+  })
+
+  it('si el servidor rechaza el cambio, muestra el motivo y conserva lo escrito', async () => {
+    vi.mocked(api.patch).mockRejectedValueOnce(new ErrorApi('El nombre necesita al menos 2 caracteres.', 400))
+    const form = await editar('Topper dorado')
+    await userEvent.clear(form.getByLabelText('Nombre'))
+    await userEvent.type(form.getByLabelText('Nombre'), 'x')
+    await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(await form.findByRole('alert')).toHaveTextContent('al menos 2 caracteres')
+    expect(form.getByLabelText('Nombre')).toHaveValue('x')
+  })
+})
+
+describe('AdminCatalogoPage: editar un producto con precio antiguo', () => {
+  const base = {
+    _id: 'p1',
+    nombre: 'Viejo',
+    descripcionTecnica: '',
+    especificacionesTecnicas: {},
+    imagenes: [],
+    activo: true,
+  }
+  const escala = { cantidadMinima: 12, precioUnitario: 900 }
+
+  async function editar(precio: unknown, categoriaDe: Categoria = toppers) {
+    const producto = { ...base, categoria: categoriaDe, precio } as unknown as Producto
+    vi.mocked(api.get).mockImplementation(async (ruta: string) => (ruta === '/categorias' ? [toppers, stickers] : [producto]) as never)
+    vi.mocked(api.patch).mockImplementation(async (_ruta, cuerpo) => ({ ...producto, ...(cuerpo as object) }) as never)
+    render(<AdminCatalogoPage />)
+    const fila = await screen.findByRole('listitem', { name: 'Viejo' })
+    await userEvent.click(within(fila).getByRole('button', { name: 'Editar' }))
+    return within(screen.getByRole('form', { name: 'Editar Viejo' }))
+  }
+
+  it.each([
+    ['sin precio', undefined],
+    ['precio nulo', null],
+    ['precio vacio', {}],
+  ])('%s: corrige el nombre sin precio y permite ponerlo', async (_caso, precio) => {
+    let form = await editar(precio)
+    expect(form.getByLabelText('Precio unitario (pesos)')).toHaveValue('')
+    await userEvent.type(form.getByLabelText('Nombre'), ' 2')
+    await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
+    expect(api.patch).toHaveBeenLastCalledWith('/productos/p1', { nombre: 'Viejo 2' })
+
+    await userEvent.click(within(await screen.findByRole('listitem', { name: 'Viejo 2' })).getByRole('button', { name: 'Editar' }))
+    form = within(screen.getByRole('form', { name: 'Editar Viejo 2' }))
+    await userEvent.type(form.getByLabelText('Precio unitario (pesos)'), '5000')
+    await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
+    expect(api.patch).toHaveBeenLastCalledWith('/productos/p1', { precio: { unitario: 5000, escalas: [] } })
+  })
+
+  it.each([
+    ['unitario sin escalas', { unitario: 1500 }, toppers, '1500'],
+    ['precio completo', { unitario: 1500, escalas: [] }, toppers, '1500'],
+  ])('%s: muestra el valor y cancelar no envia nada', async (_caso, precio, cat, esperado) => {
+    const form = await editar(precio, cat)
+    expect((form.getByLabelText('Precio unitario (pesos)') as HTMLInputElement).value.replace('.', '')).toBe(esperado)
+    await userEvent.click(form.getByRole('button', { name: 'Cancelar' }))
+    expect(api.patch).not.toHaveBeenCalled()
+  })
+
+  it('escalas sin unitario: las muestra y guardar sin cambios no envia nada', async () => {
+    const form = await editar({ escalas: [escala] }, stickers)
+    expect(form.getByLabelText('Precio por unidad (pesos)')).toHaveValue('900')
+    await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
+    expect(api.patch).not.toHaveBeenCalled()
+  })
+
+  it('superficies sin precio: exige escalas validas al escribirlas', async () => {
+    const form = await editar(null, stickers)
+    await userEvent.type(form.getByLabelText('Precio por unidad (pesos)'), '900')
+    await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
+    expect(api.patch).toHaveBeenLastCalledWith('/productos/p1', { precio: { unitario: null, escalas: [escala] } })
+  })
+})
+
+describe('AdminCatalogoPage: edicion diferencial y foco', () => {
+  const alfa = {
+    _id: 'a',
+    nombre: 'Alfa',
+    descripcionTecnica: null,
+    categoria: toppers,
+    especificacionesTecnicas: { material: ' MDF ' },
+    imagenes: [],
+    precio: { unitario: 1000, escalas: [] },
+    activo: true,
+  } as unknown as Producto
+  const beta = { ...alfa, _id: 'b', nombre: 'Beta' } as unknown as Producto
+
+  beforeEach(() => {
+    vi.mocked(api.get).mockImplementation(async (ruta: string) => (ruta === '/categorias' ? [toppers] : [alfa, beta]) as never)
+  })
+
+  const editar = (nombre: string) =>
+    userEvent.click(within(screen.getByRole('listitem', { name: nombre })).getByRole('button', { name: 'Editar' }))
+
+  async function abrirPagina() {
+    render(<AdminCatalogoPage />)
+    await screen.findByRole('listitem', { name: 'Alfa' })
+  }
+
+  it('cambiar el nombre no envia campos nulos o con espacios que nadie toco', async () => {
+    vi.mocked(api.patch).mockResolvedValueOnce({ ...alfa, nombre: 'Alfa 2' })
+    await abrirPagina()
+    await editar('Alfa')
+    await userEvent.type(screen.getByRole('form', { name: 'Editar Alfa' }).querySelector('input[required]')!, ' 2')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(api.patch).toHaveBeenCalledWith('/productos/a', { nombre: 'Alfa 2' })
+  })
+
+  it('un guardado que termina tarde no cierra la edicion de otro producto', async () => {
+    let terminar: (p: Producto) => void = () => {}
+    vi.mocked(api.patch).mockImplementationOnce(() => new Promise<never>((r) => { terminar = r as never }))
+    await abrirPagina()
+    await editar('Alfa')
+    await userEvent.type(within(screen.getByRole('form', { name: 'Editar Alfa' })).getByLabelText('Nombre'), ' 2')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    await editar('Beta')
+    await act(async () => terminar({ ...alfa, nombre: 'Alfa 2' }))
+
+    expect(screen.getByRole('form', { name: 'Editar Beta' })).toBeInTheDocument()
+    expect(screen.getByRole('listitem', { name: 'Alfa 2' })).toBeInTheDocument()
+  })
+
+  it('abrir otra edicion no devuelve el foco a la que se cancelo antes', async () => {
+    await abrirPagina()
+    await editar('Beta')
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    await editar('Beta')
+    await editar('Alfa')
+
+    expect(screen.getByRole('form', { name: 'Editar Alfa' })).toContainElement(document.activeElement as HTMLElement)
   })
 })

@@ -27,8 +27,9 @@ export function mensajeCantidadMinima(minimo: number): string {
 }
 
 /** Minimo de unidades de un producto: la menor escala, o 1 si no tiene escalas. */
-export function cantidadMinimaDe(precio: Precio): number {
-  return precio.escalas.length > 0 ? Math.min(...precio.escalas.map((e) => e.cantidadMinima)) : 1
+export function cantidadMinimaDe(precio?: Partial<Precio> | null): number {
+  const escalas = precio?.escalas ?? []
+  return escalas.length > 0 ? Math.min(...escalas.map((e) => e.cantidadMinima)) : 1
 }
 
 export const REGEX_CELULAR = /^3\d{9}$/
