@@ -6,6 +6,7 @@ import { crearCatalogoYCliente, fechaFutura, inputPedido } from '../../test/fixt
 import { crearApp } from '../../app.js'
 import { signToken } from '../../lib/jwt.js'
 import { Pedido } from '../../models/Pedido.js'
+import { Categoria } from '../../models/Categoria.js'
 import { IdempotenciaPedido } from '../../models/IdempotenciaPedido.js'
 import { cancelarMiPedido, crearPedido, registrarAcuerdo, updateEstado } from './pedidos.service.js'
 
@@ -36,6 +37,19 @@ async function enviar(cambios: Record<string, unknown>) {
 describe('datos de un pedido nuevo', () => {
   it('una solicitud normal se acepta', async () => {
     expect((await enviar({})).status).toBe(201)
+  })
+
+  it('rechaza un producto enviado con la categoria de otro', async () => {
+    const otra = await Categoria.create({ nombre: 'Papeles', familia: 'papeleria' })
+    const res = await enviar({ categoriaId: otra.id })
+    expect(res.status).toBe(400)
+    expect(await Pedido.countDocuments()).toBe(0)
+  })
+
+  it('marca como personalizada una medida que la categoria no tiene, aunque el envio diga que no', async () => {
+    const res = await enviar({ dimensionValor: 999 })
+    expect(res.status).toBe(201)
+    expect(res.body.dimensiones.esDimensionPersonalizada).toBe(true)
   })
 
   it.each([
