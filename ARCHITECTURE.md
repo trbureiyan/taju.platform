@@ -128,6 +128,7 @@ La API organiza sus rutas bajo el prefijo `/api`:
   - `POST /api/productos`, `PATCH /api/productos/:id`, `DELETE /api/productos/:id`: CRUD administrativo de productos (`requireRol('administrador')`).
 - **Módulo Pedidos** (`/api/pedidos`):
   - `POST /`: Creación de pedido (`requireAuth` + `uploadImagen`).
+  - `POST /taller`, `PATCH /:id/taller`, `GET /taller/contexto`: pedidos que anota el taller sin cuenta de cliente, su corrección y las sugerencias del formulario (`requireRol('administrador')`).
   - `GET /mis-pedidos`: Historial de pedidos del cliente autenticado (`requireAuth`).
   - `GET /:id`: Consulta individual de pedido asegurando aislamiento por `clienteId` o acceso de administrador.
   - `GET /`: Listado completo de pedidos para el taller (`requireRol('administrador')`).

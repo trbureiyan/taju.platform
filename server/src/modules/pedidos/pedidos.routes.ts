@@ -36,6 +36,11 @@ export function crearPedidosRouter({ max = 100, skip = () => process.env.NODE_EN
   // el tope de subidas en curso va despues de requireAuth: una peticion sin sesion no debe ocupar un cupo
   router.post('/', limitePedidos, requireAuth, limitarSubidasEnCurso(), uploadImagen, pedidosController.crearPedido)
 
+  // lo que anota el taller (chat o mostrador): sin fotos, asi que va por JSON y no por el multipart de arriba
+  router.get('/taller/contexto', limitePedidos, requireAuth, ...soloAdmin, pedidosController.getContextoTaller)
+  router.post('/taller', limitePedidos, requireAuth, ...soloAdmin, pedidosController.anotarPedido)
+  router.patch('/:id/taller', limitePedidos, requireAuth, ...soloAdmin, pedidosController.corregirAnotacion)
+
   // '/mis-pedidos' va antes de '/:id' o express la confundiria con un id de pedido
   router.get('/mis-pedidos', limitePedidos, requireAuth, pedidosController.getMisPedidos)
 

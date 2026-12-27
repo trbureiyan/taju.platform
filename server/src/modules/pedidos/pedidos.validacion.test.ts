@@ -8,6 +8,7 @@ import { signToken } from '../../lib/jwt.js'
 import { Pedido } from '../../models/Pedido.js'
 import { Categoria } from '../../models/Categoria.js'
 import { IdempotenciaPedido } from '../../models/IdempotenciaPedido.js'
+import { Usuario } from '../../models/Usuario.js'
 import { cancelarMiPedido, crearPedido, registrarAcuerdo, updateEstado } from './pedidos.service.js'
 
 const app = crearApp()
@@ -269,5 +270,31 @@ describe('hallazgos del QA en pedidos', () => {
   it('una direccion invisible queda vacia', async () => {
     const res = await enviar({ entregaMetodo: 'domicilio', entregaDetalle: '\u200B' })
     expect(res.body.entrega.detalle).toBe('')
+  })
+})
+
+describe('datos de un pedido anotado por el taller', () => {
+  const anotar = (cambios: Record<string, unknown>) =>
+    request(app)
+      .post('/api/pedidos/taller')
+      .set('Authorization', token(ADMIN, 'administrador'))
+      .send({
+        clave: '3f8a1c52-6a1e-4c1f-9d1b-2b7f9a0e4c11',
+        origen: 'local',
+        nombre: 'Marta Rojas',
+        telefono: '3105550142',
+        descripcion: '12 toppers',
+        fecha: null,
+        ...cambios,
+      })
+
+  it.each([
+    ['nombre', '\u200b\u200b\u3164'],
+    ['descripcion', '\u200b\u2800'],
+    ['pago', { monto: 100_000_001, medio: 'nequi' }],
+  ])('rechaza %s = %j', async (campo, valor) => {
+    vi.spyOn(Usuario, 'exists').mockResolvedValue({ _id: new mongoose.Types.ObjectId() } as never)
+    expect((await anotar({ [campo]: valor })).status).toBe(400)
+    expect(await Pedido.countDocuments()).toBe(0)
   })
 })

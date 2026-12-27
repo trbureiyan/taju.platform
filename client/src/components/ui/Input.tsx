@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useId, type InputHTMLAttributes, type ReactNode, type Ref } from 'react'
 
 /**
  * Props del campo de texto de una línea.
@@ -14,6 +14,7 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   hint?: string
   anunciarError?: boolean
   accion?: ReactNode
+  ref?: Ref<HTMLInputElement>
 }
 
 export function Input({

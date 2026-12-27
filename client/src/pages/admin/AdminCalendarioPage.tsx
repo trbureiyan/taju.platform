@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react'
 import { cargarActivos } from '../../lib/listadoPedidos'
 import { codigoPedido, soloHora } from '../../lib/pedido'
-import { partesBogota } from '../../lib/pedidoAdmin'
+import { AnotarPedido } from '../../components/admin/AnotarPedido'
+import { partesBogota, SIN_PERMISO } from '../../lib/pedidoAdmin'
+import { ErrorApi } from '../../lib/api'
 import { fechaEnPalabras } from '../../lib/horario'
 import type { PedidoAdmin } from '../../types'
-import { ETIQUETAS_ESTADO, CLASES_ESTADO } from '../../types'
+import { ETIQUETAS_ESTADO, ETIQUETAS_ORIGEN, CLASES_ESTADO } from '../../types'
 
 // ─── Agrupacion por semana y dia ──────────────────────────────────────────────
 
@@ -56,6 +58,16 @@ export function AdminCalendarioPage() {
       .finally(() => setCargando(false))
   }, [])
 
+  async function alFallarAnotacion(err: unknown) {
+    if (!(err instanceof ErrorApi)) return
+    if (err.estado === 403) {
+      setPedidos([])
+      setError(SIN_PERMISO)
+    }
+    // la correccion chocó con lo guardado: se traen las filas al dia
+    if (err.estado === 409) await cargarActivos().then(setPedidos).catch(() => {})
+  }
+
   // entregados y cancelados ya no compiten por espacio en el calendario, el taller mira para adelante.
   // el filtro se repite aqui por si el server todavia no conoce ?grupo (cliente y server se publican aparte)
   const activos = pedidos.filter((p) => p.estado !== 'entregado' && p.estado !== 'cancelado')
@@ -65,7 +77,14 @@ export function AdminCalendarioPage() {
 
   return (
     <section>
-      <h1 className="text-h2 font-semibold text-texto-principal mb-6">Calendario de entregas</h1>
+      <h1 className="text-h2 font-semibold text-texto-principal mb-4">Calendario de entregas</h1>
+
+      {error !== SIN_PERMISO && (
+        <AnotarPedido
+          onGuardado={(p) => setPedidos((prev) => [...prev.filter((x) => x._id !== p._id), p])}
+          onFallo={alFallarAnotacion}
+        />
+      )}
 
       {cargando && <p className="text-texto-secundario">Cargando pedidos…</p>}
 
@@ -128,12 +147,19 @@ function PedidoCard({ pedido }: { pedido: PedidoAdmin }) {
   return (
     <li className="rounded-tarjeta border border-borde-sutil bg-superficie-base shadow-tarjeta p-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 flex-col gap-0.5">
-        {pedido.fechaEntrega && (
+        {pedido.fechaEntrega && !pedido.fechaSinHora && (
           <p className="text-sm font-semibold text-texto-principal tabular-nums">{soloHora(pedido.fechaEntrega)}</p>
         )}
         <p className="font-medium text-texto-principal text-sm">{pedido.contacto.nombre || codigoPedido(pedido._id)}</p>
         <p className="text-xs text-texto-secundario">
-          {pedido.categoria.nombre} · {pedido.cantidad} u · {pedido.dimensiones.valor.toLocaleString('es-CO')} cm
+          {[
+            pedido.categoria?.nombre ?? (pedido.origen && ETIQUETAS_ORIGEN[pedido.origen]),
+            pedido.cantidad && `${pedido.cantidad} u`,
+            pedido.dimensiones && `${pedido.dimensiones.valor.toLocaleString('es-CO')} cm`,
+            pedido.responsable && `lo hace ${pedido.responsable}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </p>
         <p className="text-xs text-texto-tenue truncate max-w-xs">
           {pedido.descripcion.length > 60

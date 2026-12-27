@@ -1,7 +1,8 @@
 import type { Request, Response } from 'express'
 import { z } from 'zod'
 import * as pedidosService from './pedidos.service.js'
-import { ESTADOS_PEDIDO, MEDIOS_PAGO, METODOS_ENTREGA } from '../../types/index.js'
+import * as tallerService from './pedidos.taller.service.js'
+import { ESTADOS_PEDIDO, MEDIOS_PAGO, METODOS_ENTREGA, ORIGENES_TALLER } from '../../types/index.js'
 import { asyncHandler } from '../../lib/errors.js'
 import { soloVisible } from '../../lib/texto.js'
 import { MONTO_MAXIMO } from '../../lib/validacion.js'
@@ -171,4 +172,46 @@ export const actualizarEstado = asyncHandler(async (req: Request, res: Response)
     parsed.data.confirmarDimensionPersonalizada,
   )
   res.json(pedido)
+})
+
+// ─── Pedidos que anota el taller ──────────────────────────────────────────────
+
+const datosTallerSchema = z.object({
+  origen: z.enum(ORIGENES_TALLER),
+  nombre: z.string().trim().refine((t) => soloVisible(t).length >= 2, 'Escribe quién pide').max(120),
+  telefono: z.string().trim().regex(/^3\d{9}$/, 'El celular tiene 10 dígitos y empieza en 3.'),
+  descripcion: textoObligatorio('Escribe qué quiere').max(500),
+  // solo el dia: la hora, si se acuerda, se registra despues con el acuerdo
+  fecha: z.iso.date().nullable(),
+  responsable: direccion.pipe(z.string().max(60)).default(''),
+  entrega: z.object({ metodo: z.enum(METODOS_ENTREGA), detalle: direccion.pipe(z.string().max(200)).default('') }),
+  pago: z.object({ monto: z.number().int().positive().max(MONTO_MAXIMO), medio: z.enum(MEDIOS_PAGO) }).optional(),
+})
+
+// clave: la genera el formulario una vez por pedido; un reintento o un doble Enter la repiten
+const anotarSchema = datosTallerSchema.extend({ clave: z.uuid() })
+
+export const anotarPedido = asyncHandler(async (req: Request, res: Response) => {
+  const parsed = anotarSchema.safeParse(req.body)
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Datos del pedido inválidos', detalles: z.flattenError(parsed.error) })
+    return
+  }
+  const { clave, ...datos } = parsed.data
+  const pedido = await tallerService.anotarPedido(datos, clave, req.usuario!.sub)
+  res.status(201).json(pedido)
+})
+
+export const corregirAnotacion = asyncHandler(async (req: Request, res: Response) => {
+  const parsed = datosTallerSchema.safeParse(req.body)
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Datos del pedido inválidos', detalles: z.flattenError(parsed.error) })
+    return
+  }
+  const pedido = await tallerService.corregirAnotacion(req.params.id as string, parsed.data, req.usuario!.sub)
+  res.json(pedido)
+})
+
+export const getContextoTaller = asyncHandler(async (_req: Request, res: Response) => {
+  res.json(await tallerService.getContextoTaller())
 })

@@ -20,6 +20,11 @@ export const FLUJO_PEDIDO = [
 export const ESTADOS_PEDIDO = [...FLUJO_PEDIDO, 'cancelado'] as const
 export type EstadoPedido = (typeof ESTADOS_PEDIDO)[number]
 
+// por donde entro el pedido: 'web' lo envia el cliente con su cuenta; los otros los anota el taller, sin cuenta
+export const ORIGENES_TALLER = ['whatsapp', 'local'] as const
+export const ORIGENES_PEDIDO = ['web', ...ORIGENES_TALLER] as const
+export type OrigenPedido = (typeof ORIGENES_PEDIDO)[number]
+
 export const METODOS_ENTREGA = ['recoger', 'domicilio'] as const
 export type MetodoEntrega = (typeof METODOS_ENTREGA)[number]
 

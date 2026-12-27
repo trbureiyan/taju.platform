@@ -15,6 +15,10 @@ export function mensajeResumenPedido(p: Pedido): string {
 }
 
 /** Mensaje con el que el taller abre la conversacion con el cliente sobre su solicitud. */
-export function mensajeAlCliente(p: Pick<Pedido, '_id' | 'producto' | 'contacto'>): string {
-  return `Hola ${p.contacto.nombre}, te escribimos de TaJú por tu solicitud ${codigoPedido(p._id)} (${p.producto.nombre}).`
+export function mensajeAlCliente(
+  p: Pick<Pedido, '_id' | 'contacto' | 'descripcion'> & Partial<Pick<Pedido, 'producto'>>,
+): string {
+  // sin producto es un pedido que anoto el taller: no hubo solicitud, se nombra por lo que se anoto
+  const de = p.producto ? `tu solicitud ${codigoPedido(p._id)} (${p.producto.nombre})` : `tu pedido ${codigoPedido(p._id)} (${p.descripcion})`
+  return `Hola ${p.contacto.nombre}, te escribimos de TaJú por ${de}.`
 }

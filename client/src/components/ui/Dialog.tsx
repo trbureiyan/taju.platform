@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
 import { m } from 'motion/react'
 import { resorte } from '../../lib/movimiento'
 
@@ -11,15 +11,19 @@ const FOCALIZABLES =
  * @prop titulo - Nombre accesible del diálogo, también su encabezado.
  * @prop onCerrar - Se llama con Escape o con un clic en el fondo; quien lo usa decide si cierra.
  * @prop children - Contenido y botones de acción, los arma quien lo usa.
+ * @prop lateral - Panel alto pegado a la derecha (hoja inferior en celular), para formularios que se abren mucho.
+ * @prop focoInicial - Qué enfocar al abrir; sin él, el panel.
  */
 interface DialogProps {
   abierto: boolean
   titulo: string
   onCerrar: () => void
   children: ReactNode
+  lateral?: boolean
+  focoInicial?: RefObject<HTMLElement | null>
 }
 
-export function Dialog({ abierto, titulo, onCerrar, children }: DialogProps) {
+export function Dialog({ abierto, titulo, onCerrar, children, lateral = false, focoInicial }: DialogProps) {
   const idTitulo = useId()
   const panel = useRef<HTMLDivElement>(null)
   // quien lo usa suele pasar una funcion nueva en cada render; guardarla en un ref evita volver a enfocar en cada uno
@@ -33,7 +37,7 @@ export function Dialog({ abierto, titulo, onCerrar, children }: DialogProps) {
     const quienAbrio = document.activeElement as HTMLElement | null
     const overflowPrevio = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    panel.current?.focus()
+    ;(focoInicial?.current ?? panel.current)?.focus()
 
     function alTeclear(e: KeyboardEvent) {
       if (e.key === 'Escape') return cerrar.current()
@@ -58,12 +62,17 @@ export function Dialog({ abierto, titulo, onCerrar, children }: DialogProps) {
       document.body.style.overflow = overflowPrevio
       quienAbrio?.focus()
     }
-  }, [abierto])
+  }, [abierto, focoInicial])
 
   if (!abierto) return null
 
   return (
-    <div className="fixed inset-0 z-modal flex items-end justify-center p-4 sm:items-center">
+    <div
+      className={[
+        'fixed inset-0 z-modal flex items-end justify-center',
+        lateral ? 'sm:items-stretch sm:justify-end' : 'p-4 sm:items-center',
+      ].join(' ')}
+    >
       <div
         data-testid="fondo-dialogo"
         aria-hidden="true"
@@ -80,7 +89,12 @@ export function Dialog({ abierto, titulo, onCerrar, children }: DialogProps) {
         initial={{ opacity: 0, y: 16, scale: 0.96 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ default: resorte('espacialNormal'), opacity: resorte('efectosNormal') }}
-        className="relative flex w-full max-w-md flex-col gap-4 rounded-tarjeta border border-borde-sutil bg-superficie-base p-6 shadow-tarjeta outline-none"
+        className={[
+          'relative flex w-full flex-col gap-4 border border-borde-sutil bg-superficie-base shadow-tarjeta outline-none',
+          lateral
+            ? 'max-h-[92dvh] overflow-y-auto rounded-t-tarjeta px-4 pt-4 sm:max-h-none sm:max-w-md sm:rounded-none sm:px-6'
+            : 'max-w-md rounded-tarjeta p-6',
+        ].join(' ')}
       >
         <h2 id={idTitulo} className="text-h3 font-semibold text-texto-principal">
           {titulo}

@@ -416,7 +416,11 @@ export async function registrarAcuerdo(pedidoId: string, cambios: CambiosAcuerdo
     if (cambios.fechaEntrega < ahora) throw new AppError(400, 'La fecha acordada ya pasó.')
     if (cambios.fechaEntrega >= limiteDeFecha(ahora)) throw new AppError(400, 'La fecha acordada no puede pasar de un año.')
   }
-  if (cambios.fechaEntrega !== undefined) pedido.fechaEntrega = cambios.fechaEntrega
+  if (cambios.fechaEntrega !== undefined) {
+    // reenviar el mismo instante no convierte un dia sin hora en una hora prometida
+    if (!cambios.fechaEntrega || !mismoMinuto(cambios.fechaEntrega, pedido.fechaEntrega)) pedido.fechaSinHora = false
+    pedido.fechaEntrega = cambios.fechaEntrega
+  }
   if (cambios.entrega) pedido.entrega = cambios.entrega
   // el anticipo lleva su propia fecha de registro: la plataforma deja constancia, no mueve dinero
   if (cambios.pago) pedido.pago = { ...cambios.pago, registradoEn: new Date() }
@@ -515,7 +519,7 @@ export async function cancelarMiPedido(pedidoId: string, clienteId: string) {
  * [DECISION] confirmado = compromiso (hablamos, hay fecha y lugar); en_produccion exige anticipo. Sin esto
  * el taller trabaja sin saber cuando ni a quien entrega, ni si le pagan.
  */
-function faltantesParaAvanzar(
+export function faltantesParaAvanzar(
   pedido: Pick<IPedido, 'contactadoEn' | 'fechaEntrega' | 'entrega' | 'pago'>,
   destino: EstadoPedido,
 ): string[] {
@@ -558,7 +562,7 @@ export async function updateEstado(
   }
 
   // dimension personalizada exige confirmacion manual del admin antes de entrar a produccion
-  if (nuevoEstado === 'en_produccion' && pedido.dimensiones.esDimensionPersonalizada) {
+  if (nuevoEstado === 'en_produccion' && pedido.dimensiones?.esDimensionPersonalizada) {
     if (!pedido.confirmacionDimensionPersonalizada && !confirmarDimensionPersonalizada) {
       throw new AppError(
         409,
