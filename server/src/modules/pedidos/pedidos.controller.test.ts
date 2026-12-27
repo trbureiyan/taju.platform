@@ -87,6 +87,7 @@ describe('GET /api/pedidos/mis-pedidos: orden de rutas', () => {
 describe('GET /api/pedidos?grupo', () => {
   async function listar(consulta: string) {
     const { cliente } = await crearCatalogoYCliente('papeleria')
+    await cliente.updateOne({ rol: 'administrador' })
     const token = signToken({ sub: cliente.id, email: cliente.email, rol: 'administrador' })
     const res = await fetch(`${baseUrl}/api/pedidos${consulta}`, { headers: { authorization: `Bearer ${token}` } })
     return (await res.json()) as { estado: string }[]

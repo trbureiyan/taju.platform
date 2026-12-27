@@ -8,6 +8,7 @@ export interface IUsuario extends Document {
   rol: Rol
   fechaRegistro: Date
   autorizacionDatos?: { version: string; aceptadaEn: Date }
+  turnoPedidos?: number // solo sirve para que dos creaciones de pedido de la misma cuenta choquen, ver crearPedido
 }
 
 // subdocumento sin _id: las cuentas anteriores no lo tienen y no hay migración (campo ausente = sin autorización registrada)
@@ -26,6 +27,7 @@ const usuarioSchema = new Schema<IUsuario>({
   rol: { type: String, enum: ROLES, default: 'cliente' },
   fechaRegistro: { type: Date, default: Date.now },
   autorizacionDatos: { type: autorizacionSchema, required: false },
+  turnoPedidos: { type: Number, select: false },
 })
 
 // asi ningun endpoint puede filtrar el hash sin querer, ni acordandose de hacer .select('-password')

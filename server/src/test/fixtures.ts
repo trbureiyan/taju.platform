@@ -1,13 +1,18 @@
 import { Types } from 'mongoose'
+import { esDiaSinServicio } from '../modules/pedidos/diasSinServicio.js'
 import { Categoria } from '../models/Categoria.js'
 import { Producto } from '../models/Producto.js'
 import { Usuario } from '../models/Usuario.js'
 import type { Familia, MetodoEntrega } from '../types/index.js'
 
-/** Una fecha futura estable para los tests: dentro de 30 dias, a mediodia de Bogota. Nunca queda en el pasado. */
+/**
+ * Una fecha futura para los tests: dentro de 30 dias (o el siguiente dia con servicio), a mediodia de Bogota.
+ * Nunca queda en el pasado ni en domingo o festivo.
+ */
 export function fechaFutura(dias = 30): Date {
   const d = new Date(Date.now() + dias * 86_400_000)
   d.setUTCHours(17, 0, 0, 0)
+  while (esDiaSinServicio(d)) d.setUTCDate(d.getUTCDate() + 1)
   return d
 }
 
@@ -19,7 +24,12 @@ export async function crearCatalogoYCliente(
     escalas: [],
   },
 ) {
-  const categoria = await Categoria.create({ nombre: 'Toppers de acrílico', familia })
+  const categoria = await Categoria.create({
+    nombre: 'Toppers de acrílico',
+    familia,
+    // la medida de inputPedido: sin ella cada pedido de prueba contaria como personalizado
+    dimensionesBase: [{ etiqueta: 'media libra', valor: 22 }],
+  })
   const producto = await Producto.create({
     nombre: 'Topper nombre en espejo dorado',
     categoria: categoria._id,

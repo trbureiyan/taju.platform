@@ -10,7 +10,13 @@ const registrarSchema = z.object({
   nombre: nombreObligatorio.regex(/\p{L}/u, MENSAJES_VALIDACION.nombreSinLetras),
   email: z.string().email(),
   // los espacios cuentan (NIST 800-63B), pero no una contraseña hecha solo de ellos
-  password: z.string().min(8).refine((p) => p.trim().length > 0, MENSAJES_VALIDACION.contrasenaEnBlanco),
+  // bcrypt ignora lo que pasa de 72 bytes: sin el tope, dos claves que solo difieren despues de ahi abrian la cuenta.
+  // solo en el registro: el ingreso no mide, para no dejar fuera cuentas ya creadas
+  password: z
+    .string()
+    .min(8)
+    .refine((p) => p.trim().length > 0, MENSAJES_VALIDACION.contrasenaEnBlanco)
+    .refine((p) => Buffer.byteLength(p, 'utf8') <= 72, MENSAJES_VALIDACION.contrasenaLarga),
   // literal true: ni ausente, ni "true", ni 1; la versión y la fecha las sella el servidor
   aceptaDatos: z.literal(true),
 })

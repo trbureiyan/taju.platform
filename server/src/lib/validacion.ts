@@ -9,6 +9,7 @@ export const MENSAJES_VALIDACION = {
   escalasRepetidas: 'Cada escala debe empezar en una cantidad distinta.',
   nombreSinLetras: 'El nombre necesita al menos una letra.',
   contrasenaEnBlanco: 'La contraseña no puede ser solo espacios.',
+  contrasenaLarga: 'La contraseña admite hasta 72 caracteres; las tildes y los emojis cuentan más.',
 } as const
 
 const PROPIOS = new Set<string>(Object.values(MENSAJES_VALIDACION))

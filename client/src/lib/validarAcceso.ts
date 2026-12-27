@@ -47,6 +47,10 @@ export function validarContrasena(valor: string): string | null {
     return `Tu contraseña necesita ${CONTRASENA_MIN} caracteres o más. Ahora tiene ${valor.length}.`
   }
   if (!valor.trim()) return 'Tu contraseña no puede ser solo espacios. Puede llevarlos entre palabras.'
+  // espejo del servidor: bcrypt ignora lo que pasa de 72 bytes
+  if (new TextEncoder().encode(valor).length > 72) {
+    return 'Tu contraseña es muy larga. Usa hasta 72 caracteres; las tildes y los emojis cuentan más.'
+  }
   return null
 }
 

@@ -16,13 +16,14 @@ export const HORARIO_SEMANAL: Record<number, { apertura: number; cierre: number 
 // horas antes del cierre en que sigue siendo valida la ultima hora de entrega (provisional, por confirmar con el taller)
 export const MARGEN_ULTIMA_ENTREGA_HORAS = 1
 
-// fechas MM-DD en que el taller cierra aunque no caigan en lunes; vacia hasta que el taller confirme cuales
-// (Navidad, Año Nuevo, Semana Santa...). Un festivo que cae en lunes ya cierra por regla, no hace falta listarlo
-export const CIERRES_ADICIONALES: readonly string[] = []
+// fechas MM-DD en que el taller cierra todos los años aunque no sean domingo ni festivo (esos ya cierran por
+// regla). El 31 de diciembre lo confirmo el taller el 26 dic 2026. Espejo en
+// server/src/modules/pedidos/diasSinServicio.ts
+export const CIERRES_ADICIONALES: readonly string[] = ['12-31']
 
 // [DECISION] festivos calculados (Pascua + Ley Emiliani) y no una lista escrita a mano - la lista obligaba a
-// extenderla cada diciembre. Tradeoff: una reforma legal no se refleja sola; se corrige aqui, y con la regla de
-// cierre (solo los festivos en lunes cierran el taller) solo importa un lunes nuevo. Los tests fijan 2025 a 2028.
+// extenderla cada diciembre. Tradeoff: una reforma legal no se refleja sola; se corrige aqui y en su espejo
+// server/src/modules/pedidos/diasSinServicio.ts. Los tests fijan 2025 a 2028.
 
 const DIA_MS = 86_400_000
 
@@ -72,12 +73,16 @@ const FESTIVOS_AL_LUNES: ReadonlyArray<readonly [number, number]> = [
   [1, 6], [3, 19], [6, 29], [8, 15], [10, 12], [11, 1], [11, 11],
 ]
 
-/** @returns Las fechas `YYYY-MM-DD` de los festivos de Colombia del año (18, o 17 si dos coinciden). */
+// Ley 2578 de 2026: el 9 de julio (Virgen de Chiquinquira) es festivo desde ese año y se traslada al lunes
+const ANIO_FESTIVO_CHIQUINQUIRA = 2026
+
+/** @returns Las fechas `YYYY-MM-DD` de los festivos de Colombia del año (19 desde 2026; antes 18, o 17 si dos coinciden). */
 export function festivosDelAnio(anio: number): ReadonlySet<string> {
   const domingoDePascua = pascua(anio)
   const fechas = [
     ...FESTIVOS_FIJOS.map(([mes, dia]) => utc(anio, mes, dia)),
     ...FESTIVOS_AL_LUNES.map(([mes, dia]) => alLunes(utc(anio, mes, dia))),
+    ...(anio >= ANIO_FESTIVO_CHIQUINQUIRA ? [alLunes(utc(anio, 7, 9))] : []),
     sumarDias(domingoDePascua, -3), // Jueves Santo
     sumarDias(domingoDePascua, -2), // Viernes Santo
     alLunes(sumarDias(domingoDePascua, 39)), // Ascension

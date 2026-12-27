@@ -1,15 +1,17 @@
 import type { Familia } from '../../types/index.js'
+import { esDiaSinServicio } from './diasSinServicio.js'
 
 // [DECISION] que se exige para aceptar una solicitud vive aqui, por familia y en un solo lugar (espejo en
 // client/src/lib/requisitos.ts: si cambia una regla, cambia en los dos). Toppers exige referencia: sin ver el diseno no se puede cotizar. La fecha se
 // pide a todas porque es una celebracion, y no puede ser anterior a hoy en Bogota. Tambien vive aqui el minimo de
-// unidades, que sale de la menor escala del producto. No se valida el dia de la semana: fechaDeseada es un deseo,
-// la fecha real es fechaEntrega y la acuerda el taller. Cambiar la regla es tocar esta lista, no el flujo.
+// unidades, que sale de la menor escala del producto. fechaDeseada no puede caer en domingo ni festivo
+// (diasSinServicio.ts); fechaEntrega, que acuerda el taller, si puede. Cambiar la regla es tocar esta lista, no el flujo.
 const FAMILIAS_CON_REFERENCIA_OBLIGATORIA: readonly Familia[] = ['toppers']
 
 export const MENSAJE_FALTA_FECHA =
   'Nos falta la fecha en que la necesitas. Sin ese dato no podemos saber si llegamos a producirla.'
 export const MENSAJE_FALTA_REFERENCIA = 'Adjunta una imagen de referencia. Sin verla no podemos cotizar tu pedido.'
+export const MENSAJE_FECHA_SIN_SERVICIO = 'No hacemos entregas los domingos, los festivos ni el 31 de diciembre. Elige otro día.'
 export const MENSAJE_FECHA_PASADA =
   'Esa fecha ya pasó. Elige una a partir de mañana, que es lo mínimo que necesitamos para producir.'
 
@@ -20,6 +22,11 @@ export const MENSAJE_MEDIDA_MAXIMA =
   'La medida admite hasta 1.000 cm. Si necesitas algo más grande, escríbenos por WhatsApp.'
 export const MENSAJE_CANTIDAD_MAXIMA =
   'Desde aquí se piden hasta 10.000 unidades. Para más, escríbenos por WhatsApp.'
+// pedidos sin confirmar que una cuenta NUEVA puede tener a la vez: cualquiera crea una cuenta, y sin tope una sola
+// llenaba el panel del taller y el cupo de fotos de Cloudinary. Con un pedido ya confirmado deja de aplicar: casi
+// toda la clientela son revendedores que piden muchos disenos seguidos y el taller no siempre confirma el mismo dia
+export const PEDIDOS_PENDIENTES_MAXIMOS = 10
+export const MENSAJE_PEDIDOS_PENDIENTES = `Ya tienes ${PEDIDOS_PENDIENTES_MAXIMOS} pedidos esperando confirmación. Escríbenos por WhatsApp: apenas confirmemos uno podrás seguir pidiendo desde aquí.`
 export const MENSAJE_FECHA_LEJANA =
   'Recibimos pedidos con fecha de hasta un año. Si es para más adelante, escríbenos por WhatsApp.'
 
@@ -73,12 +80,11 @@ export function faltantesDeSolicitud(datos: DatosDeSolicitud): string[] {
   if (FAMILIAS_CON_REFERENCIA_OBLIGATORIA.includes(datos.familia) && datos.cantidadReferencias < 1) {
     faltan.push(MENSAJE_FALTA_REFERENCIA)
   }
-  // solo lo barato, sin calendario: la fecha deseada es un deseo, la real es fechaEntrega y la fija el taller
-  if (datos.fechaDeseada && datos.fechaDeseada < inicioDelDiaEnBogota(datos.ahora ?? new Date())) {
-    faltan.push(MENSAJE_FECHA_PASADA)
-  }
-  if (datos.fechaDeseada && datos.fechaDeseada >= limiteDeFecha(datos.ahora ?? new Date())) {
-    faltan.push(MENSAJE_FECHA_LEJANA)
+  if (datos.fechaDeseada) {
+    const ahora = datos.ahora ?? new Date()
+    if (datos.fechaDeseada < inicioDelDiaEnBogota(ahora)) faltan.push(MENSAJE_FECHA_PASADA)
+    else if (datos.fechaDeseada >= limiteDeFecha(ahora)) faltan.push(MENSAJE_FECHA_LEJANA)
+    else if (esDiaSinServicio(datos.fechaDeseada)) faltan.push(MENSAJE_FECHA_SIN_SERVICIO)
   }
   if (datos.cantidad < datos.cantidadMinima) faltan.push(mensajeCantidadMinima(datos.cantidadMinima))
   return faltan

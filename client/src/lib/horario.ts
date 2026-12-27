@@ -65,9 +65,8 @@ export interface HorarioDia {
 }
 
 /**
- * Unico punto que decide si el taller atiende un dia. Un festivo cierra el taller cuando cae en lunes (los
- * trasladados por la Ley Emiliani y cualquier otro que coincida con lunes); el resto se trabaja, salvo las fechas
- * de CIERRES_ADICIONALES.
+ * Unico punto que decide si el taller atiende un dia. No atiende los dias sin horario en HORARIO_SEMANAL (domingo),
+ * los festivos de Colombia ni las fechas de CIERRES_ADICIONALES.
  * @param fecha - `YYYY-MM-DD` en Colombia.
  * @returns Apertura y cierre en horas (0 a 24), o `null` si ese dia no hay servicio.
  */
@@ -75,7 +74,7 @@ export function horarioDelDia(fecha: string): HorarioDia | null {
   const dia = diaDeLaSemana(fecha)
   const horario = HORARIO_SEMANAL[dia]
   if (!horario) return null
-  if (dia === 1 && esFestivo(fecha)) return null
+  if (esFestivo(fecha)) return null
   if (CIERRES_ADICIONALES.includes(fecha.slice(5))) return null
   return horario
 }
@@ -155,8 +154,8 @@ export function explicarDiaSinServicio(fecha: string): string {
     // asume que el unico dia de la semana sin servicio es el domingo: revisar si cambia HORARIO_SEMANAL
     return `Los domingos no hay servicio, así que no podemos entregarte ese día. El siguiente día disponible es el ${siguiente}.`
   }
-  if (dia === 1 && esFestivo(fecha)) {
-    return `Ese lunes es festivo y el taller está cerrado. El siguiente día disponible es el ${siguiente}.`
+  if (esFestivo(fecha)) {
+    return `Ese día es festivo y el taller está cerrado. El siguiente día disponible es el ${siguiente}.`
   }
   return `Ese día el taller está cerrado. El siguiente día disponible es el ${siguiente}.`
 }

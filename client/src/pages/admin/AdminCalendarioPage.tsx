@@ -17,7 +17,7 @@ function lunesDe(fecha: string): string {
 }
 
 // semana de lunes a domingo: el taller atiende de lunes a viernes y los sabados hasta las 4, los domingos no hay
-// servicio y solo cierra el festivo que cae en lunes (ver HORARIO_SEMANAL y horarioDelDia)
+// servicio, tampoco los festivos (ver HORARIO_SEMANAL y horarioDelDia)
 function etiquetaSemana(lunes: string): string {
   const domingo = new Date(`${lunes}T00:00:00Z`)
   domingo.setUTCDate(domingo.getUTCDate() + 6)

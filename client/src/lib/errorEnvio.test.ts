@@ -100,3 +100,10 @@ describe('requisito de fecha lejana', () => {
     expect(mensajeDeErrorDeEnvio(new ErrorApi(MENSAJE_FECHA_LEJANA, 400))).toBe(MENSAJE_FECHA_LEJANA)
   })
 })
+
+describe('fecha en domingo o festivo', () => {
+  it('muestra el texto del servidor', () => {
+    const texto = 'No hacemos entregas los domingos, los festivos ni el 31 de diciembre. Elige otro día.'
+    expect(mensajeDeErrorDeEnvio(new ErrorApi(texto, 400))).toBe(texto)
+  })
+})

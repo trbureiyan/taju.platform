@@ -6,6 +6,7 @@ import { crearCatalogoYCliente, fechaFutura, inputPedido } from '../../test/fixt
 import { crearApp } from '../../app.js'
 import { signToken } from '../../lib/jwt.js'
 import { Pedido } from '../../models/Pedido.js'
+import { Categoria } from '../../models/Categoria.js'
 import { IdempotenciaPedido } from '../../models/IdempotenciaPedido.js'
 import { cancelarMiPedido, crearPedido, registrarAcuerdo, updateEstado } from './pedidos.service.js'
 
@@ -36,6 +37,26 @@ async function enviar(cambios: Record<string, unknown>) {
 describe('datos de un pedido nuevo', () => {
   it('una solicitud normal se acepta', async () => {
     expect((await enviar({})).status).toBe(201)
+  })
+
+  it('rechaza un producto enviado con la categoria de otro', async () => {
+    const otra = await Categoria.create({ nombre: 'Papeles', familia: 'papeleria' })
+    const res = await enviar({ categoriaId: otra.id })
+    expect(res.status).toBe(400)
+    expect(await Pedido.countDocuments()).toBe(0)
+  })
+
+  it('marca como personalizada una medida que la categoria no tiene, aunque el envio diga que no', async () => {
+    const res = await enviar({ dimensionValor: 999 })
+    expect(res.status).toBe(201)
+    expect(res.body.dimensiones.esDimensionPersonalizada).toBe(true)
+  })
+
+  it('una medida fuera de catalogo enviada dos veces es el mismo pedido, marque lo que marque el envio', async () => {
+    const input = { ...(await base()), dimensionValor: 999 }
+    await crearPedido(input)
+
+    await expect(crearPedido({ ...input, esDimensionPersonalizada: true })).rejects.toMatchObject({ status: 409 })
   })
 
   it.each([
@@ -161,5 +182,32 @@ describe('cancelar y liberar la reserva van juntos', () => {
 
     expect((await Pedido.findById(id))!.estado).toBe('recibido')
     expect(await IdempotenciaPedido.countDocuments()).toBe(1)
+  })
+})
+
+describe('tope de pedidos sin confirmar', () => {
+  async function llenarElTope() {
+    const input = await base()
+    for (let i = 0; i < 10; i++) await crearPedido({ ...input, descripcion: `Pedido ${i}` })
+    return input
+  }
+
+  it('una cuenta nueva no acumula mas de 10 pedidos sin confirmar, ni cancelando uno gana cupo extra', async () => {
+    const input = await llenarElTope()
+    await expect(crearPedido({ ...input, descripcion: 'Uno mas' })).rejects.toMatchObject({ status: 409 })
+
+    const primero = await Pedido.findOne()
+    await cancelarMiPedido(String(primero?._id), input.clienteId)
+    await crearPedido({ ...input, descripcion: 'En el cupo del cancelado' })
+    await expect(crearPedido({ ...input, descripcion: 'Uno mas' })).rejects.toMatchObject({ status: 409 })
+  })
+
+  it('con un pedido ya confirmado por el taller la cuenta deja de tener tope', async () => {
+    const input = await llenarElTope()
+    await Pedido.updateOne({}, { estado: 'confirmado' })
+
+    for (let i = 0; i < 3; i++) await crearPedido({ ...input, descripcion: `Revendedor ${i}` })
+
+    expect(await Pedido.countDocuments({ estado: 'recibido' })).toBe(12)
   })
 })

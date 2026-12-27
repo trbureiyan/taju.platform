@@ -5,6 +5,7 @@ import {
   MENSAJE_FALTA_REFERENCIA,
   MENSAJE_FECHA_LEJANA,
   MENSAJE_FECHA_PASADA,
+  MENSAJE_FECHA_SIN_SERVICIO,
 } from './requisitos'
 
 export const MENSAJE_ERROR_ENVIO =
@@ -39,7 +40,7 @@ export function razonDeErrorDeImagen(err: unknown): RazonRechazo | null {
 }
 
 // requisitos de server/src/modules/pedidos/pedidos.requisitos.ts; el del minimo lleva un numero, va como patron
-const MENSAJES_FIJOS = [MENSAJE_FALTA_FECHA, MENSAJE_FALTA_REFERENCIA, MENSAJE_FECHA_PASADA, MENSAJE_FECHA_LEJANA]
+const MENSAJES_FIJOS = [MENSAJE_FALTA_FECHA, MENSAJE_FALTA_REFERENCIA, MENSAJE_FECHA_PASADA, MENSAJE_FECHA_LEJANA, MENSAJE_FECHA_SIN_SERVICIO]
 const PATRON_MINIMO =
   /Este producto se pide desde \d+ unidades: el precio por escala solo aplica a partir de ahí\. Sube la cantidad o escríbenos por WhatsApp si necesitas menos\./g
 
