@@ -16,13 +16,13 @@ export const HORARIO_SEMANAL: Record<number, { apertura: number; cierre: number 
 // horas antes del cierre en que sigue siendo valida la ultima hora de entrega (provisional, por confirmar con el taller)
 export const MARGEN_ULTIMA_ENTREGA_HORAS = 1
 
-// fechas MM-DD en que el taller cierra aunque no caigan en lunes; vacia hasta que el taller confirme cuales
-// (Navidad, Año Nuevo, Semana Santa...). Un festivo que cae en lunes ya cierra por regla, no hace falta listarlo
+// fechas MM-DD en que el taller cierra todos los años aunque no sean domingo ni festivo (esos ya cierran por
+// regla); vacia mientras el taller no confirme ninguna
 export const CIERRES_ADICIONALES: readonly string[] = []
 
 // [DECISION] festivos calculados (Pascua + Ley Emiliani) y no una lista escrita a mano - la lista obligaba a
-// extenderla cada diciembre. Tradeoff: una reforma legal no se refleja sola; se corrige aqui, y con la regla de
-// cierre (solo los festivos en lunes cierran el taller) solo importa un lunes nuevo. Los tests fijan 2025 a 2028.
+// extenderla cada diciembre. Tradeoff: una reforma legal no se refleja sola; se corrige aqui y en su espejo
+// server/src/modules/pedidos/diasSinServicio.ts. Los tests fijan 2025 a 2028.
 
 const DIA_MS = 86_400_000
 

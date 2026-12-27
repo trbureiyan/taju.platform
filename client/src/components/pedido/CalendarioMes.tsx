@@ -104,7 +104,7 @@ export function CalendarioMes({ valor, onCambio, ahora }: CalendarioMesProps) {
       </div>
 
       <p className="text-xs text-texto-secundario">
-        Los días en gris no tienen servicio: domingos, lunes festivos y fechas anteriores al primer día disponible.
+        Los días en gris no tienen servicio: domingos, festivos y fechas anteriores al primer día disponible.
       </p>
     </div>
   )

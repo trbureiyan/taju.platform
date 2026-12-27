@@ -42,7 +42,7 @@ describe('horaEnPalabras', () => {
 })
 
 // Semana de referencia: lunes 28 de septiembre de 2026. Lunes a viernes 8 a 18, sabados 8 a 16, domingos sin
-// servicio. Un festivo cierra el taller solo si cae en lunes (12 de octubre de 2026 es lunes festivo).
+// servicio. Los festivos tampoco se trabajan, caigan el dia que caigan (12 de octubre de 2026 es lunes festivo).
 describe('horarioDelDia', () => {
   it.each([
     ['lunes', '2026-09-28', { apertura: 8, cierre: 18 }],
@@ -50,9 +50,11 @@ describe('horarioDelDia', () => {
     ['sabado', '2026-10-03', { apertura: 8, cierre: 16 }],
     ['domingo', '2026-10-04', null],
     ['lunes festivo', '2026-10-12', null],
-    ['viernes festivo (1 de mayo de 2026) se trabaja', '2026-05-01', { apertura: 8, cierre: 18 }],
-    ['jueves santo se trabaja hasta que Juan Camilo diga otra cosa', '2026-04-02', { apertura: 8, cierre: 18 }],
-    ['navidad en viernes se trabaja hasta que Juan Camilo diga otra cosa', '2026-12-25', { apertura: 8, cierre: 18 }],
+    ['viernes festivo (1 de mayo de 2026)', '2026-05-01', null],
+    ['jueves santo', '2026-04-02', null],
+    ['navidad en viernes', '2026-12-25', null],
+    ['1 de enero en viernes', '2027-01-01', null],
+    ['31 de diciembre no es festivo', '2026-12-31', { apertura: 8, cierre: 18 }],
   ])('%s', (_caso, fecha, esperado) => {
     expect(horarioDelDia(fecha)).toEqual(esperado)
   })
@@ -132,7 +134,13 @@ describe('fechaEnPalabras y explicarDiaSinServicio', () => {
 
   it('lunes festivo: dice que el taller esta cerrado y cual es el siguiente dia disponible', () => {
     expect(explicarDiaSinServicio('2026-10-12')).toBe(
-      'Ese lunes es festivo y el taller está cerrado. El siguiente día disponible es el martes, 13 de octubre.',
+      'Ese día es festivo y el taller está cerrado. El siguiente día disponible es el martes, 13 de octubre.',
+    )
+  })
+
+  it('festivo que no cae en lunes: el 1 de enero de 2027 pasa al sabado 2', () => {
+    expect(explicarDiaSinServicio('2027-01-01')).toBe(
+      'Ese día es festivo y el taller está cerrado. El siguiente día disponible es el sábado, 2 de enero.',
     )
   })
 })
@@ -170,11 +178,15 @@ describe('promesaContacto', () => {
       '2026-10-10T15:00:00-05:00',
       'Te escribimos por WhatsApp el martes a primera hora, a partir de las 8:00 a. m.',
     ],
-    ['un viernes festivo se trabaja', '2026-05-01T10:00:00-05:00', 'Te escribimos por WhatsApp en las próximas 2 horas.'],
     [
-      'jueves santo se trabaja: la vispera en la tarde pasa al jueves',
-      '2026-04-01T17:00:00-05:00',
+      'un viernes festivo no se trabaja: pasa al sabado',
+      '2026-05-01T10:00:00-05:00',
       'Te escribimos por WhatsApp mañana a primera hora, a partir de las 8:00 a. m.',
+    ],
+    [
+      'la vispera de jueves y viernes santo en la tarde salta al sabado',
+      '2026-04-01T17:00:00-05:00',
+      'Te escribimos por WhatsApp el sábado a primera hora, a partir de las 8:00 a. m.',
     ],
   ])('%s', (_caso, iso, esperado) => {
     expect(promesaContacto(en(iso))).toBe(esperado)

@@ -1,13 +1,18 @@
 import { Types } from 'mongoose'
+import { esDiaSinServicio } from '../modules/pedidos/diasSinServicio.js'
 import { Categoria } from '../models/Categoria.js'
 import { Producto } from '../models/Producto.js'
 import { Usuario } from '../models/Usuario.js'
 import type { Familia, MetodoEntrega } from '../types/index.js'
 
-/** Una fecha futura estable para los tests: dentro de 30 dias, a mediodia de Bogota. Nunca queda en el pasado. */
+/**
+ * Una fecha futura para los tests: dentro de 30 dias (o el siguiente dia con servicio), a mediodia de Bogota.
+ * Nunca queda en el pasado ni en domingo o festivo.
+ */
 export function fechaFutura(dias = 30): Date {
   const d = new Date(Date.now() + dias * 86_400_000)
   d.setUTCHours(17, 0, 0, 0)
+  while (esDiaSinServicio(d)) d.setUTCDate(d.getUTCDate() + 1)
   return d
 }
 

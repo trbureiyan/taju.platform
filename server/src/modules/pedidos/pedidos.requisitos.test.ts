@@ -7,6 +7,7 @@ import {
   MENSAJE_FALTA_FECHA,
   MENSAJE_FALTA_REFERENCIA,
   MENSAJE_FECHA_PASADA,
+  MENSAJE_FECHA_SIN_SERVICIO,
   limiteDeFecha,
 } from './pedidos.requisitos.js'
 import { FAMILIAS } from '../../types/index.js'
@@ -71,9 +72,29 @@ describe('fecha deseada no pasada', () => {
     expect(faltan).toEqual([])
   })
 
-  it('no valida el dia de la semana: un domingo se acepta (el servidor no lleva el calendario)', () => {
-    // domingo 4 de octubre de 2026
-    expect(faltantesDeSolicitud({ ...base, familia: 'papeleria', fechaDeseada: new Date('2026-10-04T15:00:00.000Z') })).toEqual([])
+})
+
+describe('domingos y festivos', () => {
+  const pedir = (dia: string) =>
+    faltantesDeSolicitud({ ...base, familia: 'papeleria', fechaDeseada: new Date(`${dia}T12:00:00-05:00`) })
+
+  it.each([
+    ['un domingo', '2026-10-04'],
+    ['un lunes festivo', '2026-10-12'],
+    ['navidad', '2026-12-25'],
+    ['el 1 de enero', '2027-01-01'],
+    ['jueves santo', '2027-03-25'],
+  ])('no admite %s', (_caso, dia) => {
+    expect(pedir(dia)).toEqual([MENSAJE_FECHA_SIN_SERVICIO])
+  })
+
+  it.each(['2026-12-31', '2027-01-02'])('admite %s', (dia) => {
+    expect(pedir(dia)).toEqual([])
+  })
+
+  it('el dia se lee en Bogota: la noche del sabado no es domingo aunque en UTC lo sea', () => {
+    const sabado = new Date('2026-10-03T23:00:00-05:00')
+    expect(faltantesDeSolicitud({ ...base, familia: 'papeleria', fechaDeseada: sabado })).toEqual([])
   })
 })
 
