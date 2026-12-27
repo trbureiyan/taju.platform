@@ -208,7 +208,7 @@ function armarPedido(
   producto: { _id: Types.ObjectId; nombre: string },
   categoria: { _id: Types.ObjectId; nombre: string; familia: Familia },
   cliente: { nombre: string },
-  imagenesReferencia: { nombreOriginal: string; mimeType: TipoImagen; tamano: number; url: string }[],
+  imagenesReferencia: { nombreOriginal: string; mimeType: TipoImagen; tamano: number; url: string; publicId: string }[],
 ) {
   return {
     _id: pedidoId,
