@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AdminCatalogoPage } from './AdminCatalogoPage'
 import { api, ErrorApi } from '../../lib/api'
@@ -313,5 +313,65 @@ describe('AdminCatalogoPage: editar un producto con precio antiguo', () => {
     await userEvent.type(form.getByLabelText('Precio por unidad (pesos)'), '900')
     await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
     expect(api.patch).toHaveBeenLastCalledWith('/productos/p1', { precio: { unitario: null, escalas: [escala] } })
+  })
+})
+
+describe('AdminCatalogoPage: edicion diferencial y foco', () => {
+  const alfa = {
+    _id: 'a',
+    nombre: 'Alfa',
+    descripcionTecnica: null,
+    categoria: toppers,
+    especificacionesTecnicas: { material: ' MDF ' },
+    imagenes: [],
+    precio: { unitario: 1000, escalas: [] },
+    activo: true,
+  } as unknown as Producto
+  const beta = { ...alfa, _id: 'b', nombre: 'Beta' } as unknown as Producto
+
+  beforeEach(() => {
+    vi.mocked(api.get).mockImplementation(async (ruta: string) => (ruta === '/categorias' ? [toppers] : [alfa, beta]) as never)
+  })
+
+  const editar = (nombre: string) =>
+    userEvent.click(within(screen.getByRole('listitem', { name: nombre })).getByRole('button', { name: 'Editar' }))
+
+  async function abrirPagina() {
+    render(<AdminCatalogoPage />)
+    await screen.findByRole('listitem', { name: 'Alfa' })
+  }
+
+  it('cambiar el nombre no envia campos nulos o con espacios que nadie toco', async () => {
+    vi.mocked(api.patch).mockResolvedValueOnce({ ...alfa, nombre: 'Alfa 2' })
+    await abrirPagina()
+    await editar('Alfa')
+    await userEvent.type(screen.getByRole('form', { name: 'Editar Alfa' }).querySelector('input[required]')!, ' 2')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(api.patch).toHaveBeenCalledWith('/productos/a', { nombre: 'Alfa 2' })
+  })
+
+  it('un guardado que termina tarde no cierra la edicion de otro producto', async () => {
+    let terminar: (p: Producto) => void = () => {}
+    vi.mocked(api.patch).mockImplementationOnce(() => new Promise<never>((r) => { terminar = r as never }))
+    await abrirPagina()
+    await editar('Alfa')
+    await userEvent.type(within(screen.getByRole('form', { name: 'Editar Alfa' })).getByLabelText('Nombre'), ' 2')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    await editar('Beta')
+    await act(async () => terminar({ ...alfa, nombre: 'Alfa 2' }))
+
+    expect(screen.getByRole('form', { name: 'Editar Beta' })).toBeInTheDocument()
+    expect(screen.getByRole('listitem', { name: 'Alfa 2' })).toBeInTheDocument()
+  })
+
+  it('abrir otra edicion no devuelve el foco a la que se cancelo antes', async () => {
+    await abrirPagina()
+    await editar('Beta')
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    await editar('Beta')
+    await editar('Alfa')
+
+    expect(screen.getByRole('form', { name: 'Editar Alfa' })).toContainElement(document.activeElement as HTMLElement)
   })
 })
