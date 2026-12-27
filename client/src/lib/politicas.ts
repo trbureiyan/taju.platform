@@ -72,12 +72,16 @@ const FESTIVOS_AL_LUNES: ReadonlyArray<readonly [number, number]> = [
   [1, 6], [3, 19], [6, 29], [8, 15], [10, 12], [11, 1], [11, 11],
 ]
 
-/** @returns Las fechas `YYYY-MM-DD` de los festivos de Colombia del año (18, o 17 si dos coinciden). */
+// Ley 2578 de 2026: el 9 de julio (Virgen de Chiquinquira) es festivo desde ese año y se traslada al lunes
+const ANIO_FESTIVO_CHIQUINQUIRA = 2026
+
+/** @returns Las fechas `YYYY-MM-DD` de los festivos de Colombia del año (19 desde 2026; antes 18, o 17 si dos coinciden). */
 export function festivosDelAnio(anio: number): ReadonlySet<string> {
   const domingoDePascua = pascua(anio)
   const fechas = [
     ...FESTIVOS_FIJOS.map(([mes, dia]) => utc(anio, mes, dia)),
     ...FESTIVOS_AL_LUNES.map(([mes, dia]) => alLunes(utc(anio, mes, dia))),
+    ...(anio >= ANIO_FESTIVO_CHIQUINQUIRA ? [alLunes(utc(anio, 7, 9))] : []),
     sumarDias(domingoDePascua, -3), // Jueves Santo
     sumarDias(domingoDePascua, -2), // Viernes Santo
     alLunes(sumarDias(domingoDePascua, 39)), // Ascension
