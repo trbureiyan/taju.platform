@@ -8,7 +8,16 @@ import { IdempotenciaPedido } from '../../models/IdempotenciaPedido.js'
 import { subirImagen, eliminarImagen } from '../../lib/cloudinary.js'
 import { FLUJO_PEDIDO, type EstadoPedido, type Familia, type MedioPago, type MetodoEntrega, type TipoImagen } from '../../types/index.js'
 import { AppError } from '../../lib/errors.js'
-import { cantidadMinimaDe, faltantesDeSolicitud, limiteDeFecha } from './pedidos.requisitos.js'
+import {
+  cantidadMinimaDe,
+  faltantesDeSolicitud,
+  limiteDeFecha,
+  MENSAJE_PEDIDOS_PENDIENTES,
+  PEDIDOS_PENDIENTES_MAXIMOS,
+} from './pedidos.requisitos.js'
+
+// lo que el taller aun no ha confirmado: cuenta para el tope por cuenta y el cliente todavia puede cancelarlo
+const ESTADOS_SIN_CONFIRMAR: readonly EstadoPedido[] = ['recibido', 'en_revision']
 
 // ─── Creacion ─────────────────────────────────────────────────────────────────
 
@@ -122,6 +131,14 @@ export async function crearPedido(input: CrearPedidoInput) {
   // no es la garantia - dos requests simultaneos pasan este punto juntos, eso lo resuelve la transaccion de abajo
   const reservaVigente = await IdempotenciaPedido.exists({ _id: clave, expiraEn: { $gt: new Date() } })
   if (reservaVigente) throw new AppError(409, MENSAJE_PEDIDO_DUPLICADO)
+
+  // va despues del duplicado (un reintento recibe su propio aviso) y antes de gastar subidas. No es atomico: envios
+  // simultaneos pueden pasarlo por unos pocos, y el limite por IP acota cuantos
+  const pendientes = await Pedido.countDocuments({
+    cliente: { $eq: input.clienteId },
+    estado: { $in: ESTADOS_SIN_CONFIRMAR },
+  })
+  if (pendientes >= PEDIDOS_PENDIENTES_MAXIMOS) throw new AppError(409, MENSAJE_PEDIDOS_PENDIENTES)
 
   // [DECISION] las subidas van antes y fuera de la transaccion - una transaccion abierta durante I/O externo
   // arriesga el limite de 60s de Mongo. Tradeoff: el perdedor de una carrera simultanea sube igual sus imagenes;
@@ -390,7 +407,7 @@ export async function marcarContactado(pedidoId: string, actorId: string) {
   return Pedido.findById(pedido._id).populate('cliente', 'email').lean()
 }
 
-const ESTADOS_CANCELABLES_POR_CLIENTE: readonly EstadoPedido[] = ['recibido', 'en_revision']
+const ESTADOS_CANCELABLES_POR_CLIENTE = ESTADOS_SIN_CONFIRMAR
 
 /**
  * El cliente cancela su propia solicitud mientras el taller todavia no la confirma.
