@@ -147,18 +147,86 @@ export function FormProducto({ categorias, producto, onGuardado, onCancelar, onF
     }
   }
 
-  return (
-    <form
-      onSubmit={handleSubmit}
-      aria-label={producto ? `Editar ${producto.nombre}` : 'Nuevo producto'}
-      className="flex flex-col gap-3 p-4 border border-borde-defecto rounded-tarjeta bg-superficie-elevada"
-    >
-      <h3 className="font-medium text-texto-principal">{producto ? `Editar ${producto.nombre}` : 'Nuevo producto'}</h3>
-      {producto ? (
-        <p className="text-sm text-texto-secundario">
-          Categoría: {ETIQUETAS_FAMILIA[producto.categoria.familia]} / {producto.categoria.nombre}
-        </p>
-      ) : (
+  const nombreCampo = (
+    <Input
+      id={producto ? undefined : 'producto-nombre'}
+      label="Nombre"
+      value={nombre}
+      onChange={(e) => setNombre(e.target.value)}
+      required
+    />
+  )
+
+  const precio = categoria && (
+    <CamposPrecio
+      familia={categoria.familia}
+      unitario={unitario}
+      onUnitario={setUnitario}
+      escalas={escalas}
+      onEscalas={setEscalas}
+      enfocar={Boolean(producto)}
+    />
+  )
+
+  const resumenDetalles = [
+    descripcionTecnica.trim(),
+    specs.length ? `${specs.length} ${specs.length === 1 ? 'especificación' : 'especificaciones'}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  // lo que se toca poco queda plegado, con un resumen de lo que hay
+  const detalles = (
+    <details className="rounded-tarjeta border border-borde-sutil bg-superficie-base">
+      <summary className="min-h-boton cursor-pointer px-3 py-2 text-sm font-medium text-texto-principal">
+        Descripción y especificaciones
+        {resumenDetalles && <span className="block truncate font-normal text-texto-secundario">{resumenDetalles}</span>}
+      </summary>
+      <div className="flex flex-col gap-3 px-3 pb-3">
+        <Input
+          label="Descripción técnica"
+          value={descripcionTecnica}
+          onChange={(e) => setDescripcionTecnica(e.target.value)}
+        />
+        {specs.map((s, i) => (
+          <div key={i} className="flex gap-2 items-center">
+            <input
+              aria-label="Clave de la especificación"
+              placeholder="Clave (ej. material)"
+              value={s.clave}
+              onChange={(e) => actualizarSpec(i, 'clave', e.target.value)}
+              className="flex-1 min-w-0 border border-borde-defecto rounded px-3 py-2 text-sm bg-superficie-base text-texto-principal"
+            />
+            <input
+              aria-label="Valor de la especificación"
+              placeholder="Valor (ej. acrílico)"
+              value={s.valor}
+              onChange={(e) => actualizarSpec(i, 'valor', e.target.value)}
+              className="flex-1 min-w-0 border border-borde-defecto rounded px-3 py-2 text-sm bg-superficie-base text-texto-principal"
+            />
+            <Button type="button" variante="fantasma" tamano="sm" aria-label="Quitar especificación" onClick={() => quitarSpec(i)}>
+              ×
+            </Button>
+          </div>
+        ))}
+        <Button type="button" variante="fantasma" tamano="sm" onClick={agregarSpec} className="self-start">
+          Agregar especificación
+        </Button>
+      </div>
+    </details>
+  )
+
+  const aviso = error && <p role="alert" className="text-sm text-error-texto">{error}</p>
+  const titulo = producto ? `Editar ${producto.nombre}` : 'Nuevo producto'
+
+  if (!producto) {
+    return (
+      <form
+        onSubmit={handleSubmit}
+        aria-label={titulo}
+        className="flex flex-col gap-4 p-4 border border-borde-defecto rounded-tarjeta bg-superficie-elevada"
+      >
+        <h3 className="font-medium text-texto-principal">{titulo}</h3>
         <Select label="Categoría" value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)} required>
           <option value="">— Selecciona —</option>
           {categorias.map((c) => (
@@ -168,69 +236,46 @@ export function FormProducto({ categorias, producto, onGuardado, onCancelar, onF
             </option>
           ))}
         </Select>
-      )}
-      <Input
-        id={producto ? undefined : 'producto-nombre'}
-        label="Nombre"
-        value={nombre}
-        onChange={(e) => setNombre(e.target.value)}
-        autoFocus={Boolean(producto)}
-        required
-      />
-      <Input
-        label="Descripción técnica"
-        value={descripcionTecnica}
-        onChange={(e) => setDescripcionTecnica(e.target.value)}
-      />
-
-      <div className="flex flex-col gap-2">
-        <span className="text-sm text-texto-secundario">Especificaciones (opcional)</span>
-        {specs.map((s, i) => (
-          <div key={i} className="flex gap-2 items-start">
-            <input
-              aria-label="Clave de la especificación"
-              placeholder="Clave (ej. ocasion, material)"
-              value={s.clave}
-              onChange={(e) => actualizarSpec(i, 'clave', e.target.value)}
-              className="flex-1 min-w-0 border border-borde-defecto rounded px-3 py-2 text-sm bg-superficie-base text-texto-principal"
-            />
-            <input
-              aria-label="Valor de la especificación"
-              placeholder="Valor (ej. cumpleanos)"
-              value={s.valor}
-              onChange={(e) => actualizarSpec(i, 'valor', e.target.value)}
-              className="flex-1 min-w-0 border border-borde-defecto rounded px-3 py-2 text-sm bg-superficie-base text-texto-principal"
-            />
-            <button
-              type="button"
-              onClick={() => quitarSpec(i)}
-              aria-label="Quitar especificación"
-              className="text-xs px-3 py-2 rounded border border-borde-defecto text-texto-secundario hover:border-error-borde hover:text-error-texto"
-            >
-              Quitar
-            </button>
-          </div>
-        ))}
-        <Button type="button" variante="secundario" tamano="sm" onClick={agregarSpec} className="self-start">
-          Agregar especificación
-        </Button>
-      </div>
-
-      {categoria && (
-        <CamposPrecio familia={categoria.familia} unitario={unitario} onUnitario={setUnitario} escalas={escalas} onEscalas={setEscalas} />
-      )}
-
-      {producto && onFotos && <FotosProducto producto={producto} onFotos={onFotos} />}
-
-      {error && <p role="alert" className="text-sm text-error-texto">{error}</p>}
-      {producto ? (
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" cargando={cargando}>Guardar cambios</Button>
-          <Button type="button" variante="secundario" disabled={cargando} onClick={onCancelar}>Cancelar</Button>
-        </div>
-      ) : (
+        {nombreCampo}
+        {precio}
+        {detalles}
+        {aviso}
         <Button type="submit" cargando={cargando}>Crear producto</Button>
-      )}
+      </form>
+    )
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      aria-label={titulo}
+      className="flex flex-col border-2 border-borde-fuerte rounded-tarjeta bg-superficie-elevada"
+    >
+      <header className="border-b border-borde-sutil px-4 py-3">
+        <p className="text-xs text-texto-secundario">
+          {ETIQUETAS_FAMILIA[producto.categoria.familia]} · {producto.categoria.nombre}
+        </p>
+        <h3 className="text-h3 font-semibold text-texto-principal">
+          <span className="sr-only">Editar </span>
+          {producto.nombre}
+        </h3>
+      </header>
+      <div className="grid gap-6 p-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          {precio}
+          {nombreCampo}
+          {detalles}
+        </div>
+        {onFotos && <FotosProducto producto={producto} onFotos={onFotos} />}
+      </div>
+      {/* pegada abajo: en un formulario largo guardar queda siempre a la vista */}
+      <footer className="sticky bottom-0 flex flex-col gap-2 rounded-b-tarjeta border-t border-borde-sutil bg-superficie-elevada px-4 py-3">
+        {aviso}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variante="fantasma" disabled={cargando} onClick={onCancelar}>Cancelar</Button>
+          <Button type="submit" cargando={cargando}>Guardar cambios</Button>
+        </div>
+      </footer>
     </form>
   )
 }

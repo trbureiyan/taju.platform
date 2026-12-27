@@ -39,6 +39,7 @@ export function crearCatalogoRouter({ max = 300, skip = () => process.env.NODE_E
   // permisos antes de leer el cuerpo: multer guarda el archivo en memoria. Tres a la vez por cuenta porque
   // el taller puede compartir la sesion de administrador entre varias personas
   router.post('/:id/fotos', limiteCatalogo, requireAuth, ...soloAdmin, limitarSubidasEnCurso({ maxPorUsuario: 3 }), uploadImagen, catalogController.agregarFoto)
+  router.patch('/:id/fotos', limiteCatalogo, requireAuth, ...soloAdmin, catalogController.cambiarFoto)
   router.delete('/:id', limiteCatalogo, requireAuth, ...soloAdmin, catalogController.eliminarProducto)
 
   return router

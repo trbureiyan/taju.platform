@@ -106,12 +106,12 @@ const especificacionesSchema = z
   .refine((r) => typeof r !== 'object' || r === null || Object.keys(r).every(claveValida), MENSAJES_VALIDACION.especificacion)
   .pipe(z.record(z.string(), z.string()))
 
-// imagenes llega como array de urls ya subidas (para reordenar o quitar); subir una foto es agregarFoto
+// al crear, imagenes llega como array de urls ya subidas. Despues solo se cambian por /productos/:id/fotos
 const crearProductoSchema = z.object({
   nombre: nombreObligatorio,
   descripcionTecnica: z.string().max(1000).default(''),
   categoria: z.string().regex(/^[a-f\d]{24}$/i),
-  imagenes: z.array(z.string()).default([]),
+  imagenes: z.array(z.string()).max(catalogService.MAX_FOTOS_PRODUCTO, catalogService.MENSAJE_MAX_FOTOS).default([]),
   especificacionesTecnicas: especificacionesSchema.default({}),
   precio: precioSchema.default({ unitario: null, escalas: [] }),
 })
@@ -120,7 +120,6 @@ const actualizarProductoSchema = z
   .object({
     nombre: nombreObligatorio.optional(),
     descripcionTecnica: z.string().max(1000).optional(),
-    imagenes: z.array(z.string()).optional(),
     especificacionesTecnicas: especificacionesSchema.optional(),
     precio: precioSchema.optional(),
     activo: z.boolean().optional(),
@@ -196,6 +195,21 @@ export const agregarFoto = asyncHandler(async (req: Request, res: Response) => {
   }
   const producto = await catalogService.agregarFoto(req.params.id as string, archivos[0].buffer)
   res.status(201).json(producto)
+})
+
+const cambiarFotoSchema = z.object({ accion: z.enum(['quitar', 'principal']), url: z.string().min(1) }).strict()
+
+/**
+ * Quita una foto de un producto o la pone de principal.
+ */
+export const cambiarFoto = asyncHandler(async (req: Request, res: Response) => {
+  const parsed = cambiarFotoSchema.safeParse(req.body)
+  if (!parsed.success) {
+    res.status(400).json({ error: mensajeDeValidacion(parsed.error), detalle: z.flattenError(parsed.error) })
+    return
+  }
+  const producto = await catalogService.cambiarFoto(req.params.id as string, parsed.data.accion, parsed.data.url)
+  res.json(producto)
 })
 
 /**

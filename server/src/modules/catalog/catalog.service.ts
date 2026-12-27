@@ -174,7 +174,6 @@ export async function actualizarProducto(
   datos: Partial<{
     nombre: string
     descripcionTecnica: string
-    imagenes: string[]
     especificacionesTecnicas: Record<string, string>
     precio: { unitario?: number | null; escalas?: { cantidadMinima: number; precioUnitario: number }[] }
     activo: boolean
@@ -194,7 +193,7 @@ export async function actualizarProducto(
 
 // la galeria del detalle muestra miniaturas en una fila: seis caben en un celular
 export const MAX_FOTOS_PRODUCTO = 6
-const MENSAJE_MAX_FOTOS = `Cada producto admite hasta ${MAX_FOTOS_PRODUCTO} fotos. Quita una para agregar otra.`
+export const MENSAJE_MAX_FOTOS = `Cada producto admite hasta ${MAX_FOTOS_PRODUCTO} fotos. Quita una para agregar otra.`
 
 /**
  * Sube una foto de catálogo y la agrega al final de las fotos del producto.
@@ -223,6 +222,38 @@ export async function agregarFoto(id: string, buffer: Buffer) {
     throw new AppError(404, 'Producto no encontrado')
   }
   return producto
+}
+
+/**
+ * Quita una foto o la pasa de primera. Cada cambio toca solo esa foto, en una sola operación: quien tenga la
+ * galería desactualizada no borra las que subió otra persona ni revive las que quitó.
+ * No borra nada de Cloudinary.
+ * @throws AppError 404 si el producto no existe, 409 si esa foto ya no está en él.
+ */
+export async function cambiarFoto(id: string, accion: 'quitar' | 'principal', url: string) {
+  const filtro = { _id: { $eq: id }, imagenes: { $eq: url } }
+  // $literal: en un pipeline, un texto que empiece por $ se leeria como el nombre de un campo
+  const producto =
+    accion === 'quitar'
+      ? await Producto.findOneAndUpdate(filtro, { $pull: { imagenes: url } }, { returnDocument: 'after' })
+      : await Producto.findOneAndUpdate(
+          filtro,
+          [
+            {
+              $set: {
+                imagenes: {
+                  $concatArrays: [[{ $literal: url }], { $filter: { input: '$imagenes', cond: { $ne: ['$$this', { $literal: url }] } } }],
+                },
+              },
+            },
+          ],
+          { returnDocument: 'after', updatePipeline: true },
+        )
+  if (producto) return producto
+  if (await Producto.exists({ _id: { $eq: id } })) {
+    throw new AppError(409, 'Las fotos cambiaron desde que abriste este producto. Ya ves las actuales: revisa y vuelve a intentarlo.')
+  }
+  throw new AppError(404, 'Producto no encontrado')
 }
 
 /**

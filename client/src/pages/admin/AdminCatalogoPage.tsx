@@ -241,7 +241,7 @@ export function AdminCatalogoPage() {
               aria-label={p.nombre}
               className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border border-borde-defecto rounded-tarjeta bg-superficie-elevada"
             >
-              <div className="flex min-w-0 flex-1 items-center gap-3">
+              <div className="flex min-w-0 basis-full items-center gap-3 sm:basis-0 sm:grow">
                 {p.imagenes[0] && <img src={p.imagenes[0]} alt="" loading="lazy" className="h-11 w-11 rounded-md object-cover" />}
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-sm font-medium text-texto-principal">{p.nombre}</span>

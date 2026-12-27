@@ -15,6 +15,7 @@ const CASOS = [
   ['productos', 'post', '/', crearCatalogoRouter],
   ['productos', 'patch', '/0123456789abcdef01234567', crearCatalogoRouter],
   ['productos', 'post', '/0123456789abcdef01234567/fotos', crearCatalogoRouter],
+  ['productos', 'patch', '/0123456789abcdef01234567/fotos', crearCatalogoRouter],
   ['productos', 'delete', '/0123456789abcdef01234567', crearCatalogoRouter],
   ['categorias', 'get', '/', crearCategoriasRouter],
   ['categorias', 'get', '/0123456789abcdef01234567', crearCategoriasRouter],

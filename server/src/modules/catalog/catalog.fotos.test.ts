@@ -105,4 +105,76 @@ describe('fotos del catalogo', () => {
 
     expect(respuesta.status).toBe(400)
   })
+
+  const URL = (n: number) => `https://res.cloudinary.test/${n}.jpg`
+  const cambiar = (id: string, accion: string, url: string) =>
+    request(app).patch(`/api/productos/${id}/fotos`).set('Authorization', token('administrador')).send({ accion, url })
+  const guardadas = async (id: string) => [...((await Producto.findById(id))?.imagenes ?? [])]
+
+  it('elegir principal con la galeria desactualizada conserva la foto que subio otra persona', async () => {
+    const id = await producto([URL(0), URL(1)])
+    await subir(id)
+    const respuesta = await cambiar(id, 'principal', URL(1))
+
+    expect(respuesta.status).toBe(200)
+    expect(await guardadas(id)).toEqual([URL(1), URL(0), 'https://res.cloudinary.test/taju/catalogo/nueva.jpg'])
+  })
+
+  it('quitar con la galeria desactualizada no revive ni borra otras', async () => {
+    const id = await producto([URL(0), URL(1), URL(2)])
+    await cambiar(id, 'quitar', URL(0))
+    const respuesta = await cambiar(id, 'quitar', URL(2))
+
+    expect(respuesta.status).toBe(200)
+    expect(await guardadas(id)).toEqual([URL(1)])
+    expect(eliminarImagen).not.toHaveBeenCalled()
+  })
+
+  it.each(['quitar', 'principal'])('%s sobre una foto que ya no esta responde 409 y no cambia nada', async (accion) => {
+    const id = await producto([URL(0), URL(1)])
+    await cambiar(id, 'quitar', URL(1))
+    const respuesta = await cambiar(id, accion, URL(1))
+
+    expect(respuesta.status).toBe(409)
+    expect(await guardadas(id)).toEqual([URL(0)])
+  })
+
+  it('subidas y cambios a la vez no pierden fotos ni pasan de seis', async () => {
+    const id = await producto(SEIS.slice(0, 4))
+    const respuestas = await Promise.all([subir(id), subir(id), subir(id), cambiar(id, 'principal', SEIS[3])])
+
+    expect(respuestas.map((r) => r.status).sort()).toEqual([200, 201, 201, 409])
+    const final = await guardadas(id)
+    expect(final).toHaveLength(6)
+    expect(final[0]).toBe(SEIS[3])
+  })
+
+  it('editar el producto no admite imagenes, y lo demas se sigue editando', async () => {
+    const id = await producto([URL(0)])
+    const editar = (cuerpo: object) => request(app).patch(`/api/productos/${id}`).set('Authorization', token('administrador')).send(cuerpo)
+
+    expect((await editar({ imagenes: [...SEIS, URL(9)] })).status).toBe(400)
+    expect((await editar({ nombre: 'Otro nombre' })).status).toBe(200)
+    expect(await guardadas(id)).toEqual([URL(0)])
+  })
+
+  it('crear con mas de seis fotos responde 400', async () => {
+    const categoria = await Categoria.create({ nombre: 'Categoria', familia: 'toppers' })
+    const crear = (imagenes: string[]) =>
+      request(app)
+        .post('/api/productos')
+        .set('Authorization', token('administrador'))
+        .send({ nombre: 'Topper', categoria: String(categoria._id), precio: { unitario: 1000 }, imagenes })
+
+    expect((await crear([...SEIS, URL(9)])).status).toBe(400)
+    expect((await crear(SEIS)).status).toBe(201)
+  })
+
+  it('un producto antiguo con mas de seis puede ordenar y quitar', async () => {
+    const id = await producto([...SEIS, URL(9)])
+
+    expect((await cambiar(id, 'principal', URL(9))).status).toBe(200)
+    expect((await cambiar(id, 'quitar', URL(9))).status).toBe(200)
+    expect(await guardadas(id)).toEqual(SEIS)
+  })
 })

@@ -1,5 +1,5 @@
 import { useRef, useState, type ChangeEvent } from 'react'
-import { api } from '../../lib/api'
+import { api, ErrorApi } from '../../lib/api'
 import { comprimirImagen, TIPOS_IMAGEN_ACEPTADOS } from '../../lib/comprimirImagen'
 import type { Producto } from '../../types'
 import { Button } from '../ui/Button'
@@ -17,7 +17,10 @@ export function FotosProducto({ producto, onFotos }: { producto: Producto; onFot
   const selector = useRef<HTMLInputElement>(null)
   const [ocupado, setOcupado] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const fotos = producto.imagenes
+  const [elegida, setElegida] = useState<string | null>(null)
+  const fotos = producto.imagenes ?? []
+  // se elige por url y no por posicion: al reordenar sigue siendo la misma foto
+  const vista = elegida && fotos.includes(elegida) ? elegida : fotos[0]
   const libres = MAX_FOTOS - fotos.length
 
   async function subir(e: ChangeEvent<HTMLInputElement>) {
@@ -37,6 +40,7 @@ export function FotosProducto({ producto, onFotos }: { producto: Producto; onFot
         const guardado = await api.postForm<Producto>(`/productos/${producto._id}/fotos`, cuerpo)
         onFotos(guardado.imagenes)
       } catch (err) {
+        if (err instanceof ErrorApi && err.estado === 409) await recargar()
         fallos.push(`${archivo.name}: ${err instanceof Error ? err.message : 'no se pudo subir'}`)
       }
     }
@@ -44,13 +48,23 @@ export function FotosProducto({ producto, onFotos }: { producto: Producto; onFot
     if (fallos.length) setError(fallos.join(' '))
   }
 
-  async function guardar(imagenes: string[]) {
+  // tras un conflicto: la galeria de pantalla ya no es la guardada
+  async function recargar() {
+    try {
+      onFotos((await api.get<Producto>(`/productos/${producto._id}`)).imagenes)
+    } catch {
+      // queda la que habia; el aviso del conflicto se muestra igual
+    }
+  }
+
+  async function cambiar(accion: 'quitar' | 'principal', url: string) {
     setError(null)
     setOcupado('Guardando…')
     try {
-      const guardado = await api.patch<Producto>(`/productos/${producto._id}`, { imagenes })
+      const guardado = await api.patch<Producto>(`/productos/${producto._id}/fotos`, { accion, url })
       onFotos(guardado.imagenes)
     } catch (err) {
+      if (err instanceof ErrorApi && err.estado === 409) await recargar()
       setError(err instanceof Error ? err.message : 'No pudimos guardar las fotos')
     } finally {
       setOcupado(null)
@@ -59,51 +73,85 @@ export function FotosProducto({ producto, onFotos }: { producto: Producto; onFot
 
   function quitar(url: string) {
     if (!window.confirm('¿Quitar esta foto del producto?')) return
-    void guardar(fotos.filter((f) => f !== url))
+    void cambiar('quitar', url)
   }
 
+  const esPrincipal = vista === fotos[0]
+  const abrirSelector = () => selector.current?.click()
+
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="text-sm text-texto-secundario">
-        Fotos ({fotos.length} de {MAX_FOTOS}). La primera es la del catálogo y los cambios se guardan al momento.
-      </legend>
-      {fotos.length > 0 && (
-        <ul className="flex flex-wrap gap-3">
-          {fotos.map((url, i) => (
-            <li key={url} className="flex w-32 flex-col items-center gap-1">
-              <img
-                src={url}
-                alt={`Foto ${i + 1} de ${producto.nombre}`}
-                className="h-32 w-32 rounded-md border border-borde-defecto object-cover"
-              />
-              {i === 0 ? (
-                <span className="flex min-h-boton items-center text-xs font-medium text-texto-principal">Principal</span>
-              ) : (
-                <Button
+    <section aria-label="Fotos" className="flex min-w-0 flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <h4 className="text-sm font-medium text-texto-principal">Fotos</h4>
+        <span className="text-xs text-texto-secundario">{fotos.length}/{MAX_FOTOS} · se guardan al instante</span>
+      </div>
+
+      {vista ? (
+        <>
+          <div className="relative aspect-square w-full max-w-sm overflow-hidden rounded-md border border-borde-defecto">
+            <img
+              src={vista}
+              alt={`Foto ${fotos.indexOf(vista) + 1} de ${producto.nombre}`}
+              className="h-full w-full object-cover"
+            />
+            {esPrincipal && (
+              <span className="absolute left-2 top-2 rounded-full bg-superficie-base px-2 py-0.5 text-xs font-medium text-texto-principal">
+                Principal
+              </span>
+            )}
+          </div>
+          <ul className="flex flex-wrap gap-2" aria-label="Elegir foto">
+            {fotos.map((url, i) => (
+              <li key={url}>
+                <button
                   type="button"
-                  variante="secundario"
-                  tamano="sm"
-                  disabled={Boolean(ocupado)}
-                  aria-label={`Usar la foto ${i + 1} como principal`}
-                  onClick={() => guardar([url, ...fotos.filter((f) => f !== url)])}
+                  onClick={() => setElegida(url)}
+                  aria-label={`Ver foto ${i + 1}`}
+                  aria-current={url === vista}
+                  className={`block h-12 w-12 overflow-hidden rounded-md border-2 ${url === vista ? 'border-borde-fuerte' : 'border-transparent'}`}
                 >
-                  Hacer principal
-                </Button>
-              )}
-              <Button
-                type="button"
-                variante="fantasma"
-                tamano="sm"
-                disabled={Boolean(ocupado)}
-                aria-label={`Quitar la foto ${i + 1}`}
-                onClick={() => quitar(url)}
-              >
-                Quitar
+                  <img src={url} alt="" className="h-full w-full object-cover" />
+                </button>
+              </li>
+            ))}
+            {libres > 0 && (
+              <li>
+                <button
+                  type="button"
+                  onClick={abrirSelector}
+                  disabled={Boolean(ocupado)}
+                  aria-label="Subir fotos"
+                  className="h-12 w-12 rounded-md border-2 border-dashed border-borde-defecto text-xl text-texto-secundario hover:border-borde-activo disabled:opacity-50"
+                >
+                  +
+                </button>
+              </li>
+            )}
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            {!esPrincipal && (
+              <Button type="button" variante="secundario" tamano="sm" disabled={Boolean(ocupado)} onClick={() => cambiar('principal', vista)}>
+                Hacer principal
               </Button>
-            </li>
-          ))}
-        </ul>
+            )}
+            <Button type="button" variante="fantasma" tamano="sm" disabled={Boolean(ocupado)} onClick={() => quitar(vista)}>
+              Quitar foto
+            </Button>
+          </div>
+        </>
+      ) : (
+        // sin fotos, subir la primera es lo que hay que hacer aqui: ocupa todo el hueco
+        <button
+          type="button"
+          onClick={abrirSelector}
+          disabled={Boolean(ocupado)}
+          className="flex aspect-[4/3] w-full max-w-sm flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed border-borde-defecto text-texto-secundario hover:border-borde-activo disabled:opacity-50"
+        >
+          <span aria-hidden="true" className="text-3xl">+</span>
+          <span className="text-sm font-medium">Subir fotos</span>
+        </button>
       )}
+
       <input
         ref={selector}
         type="file"
@@ -113,18 +161,8 @@ export function FotosProducto({ producto, onFotos }: { producto: Producto; onFot
         data-testid="selector-fotos"
         className="hidden"
       />
-      <Button
-        type="button"
-        variante="secundario"
-        tamano="sm"
-        className="self-start"
-        disabled={Boolean(ocupado) || libres <= 0}
-        onClick={() => selector.current?.click()}
-      >
-        Subir fotos
-      </Button>
       <p role="status" className="text-sm text-texto-secundario">{ocupado}</p>
       {error && <p role="alert" className="text-sm text-error-texto">{error}</p>}
-    </fieldset>
+    </section>
   )
 }
