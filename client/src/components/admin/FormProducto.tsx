@@ -199,14 +199,14 @@ export function FormProducto({ categorias, producto, onGuardado, onCancelar, onF
               placeholder="Clave (ej. material)"
               value={s.clave}
               onChange={(e) => actualizarSpec(i, 'clave', e.target.value)}
-              className="flex-1 min-w-0 border border-borde-defecto rounded px-3 py-2 text-sm bg-superficie-base text-texto-principal"
+              className="flex-1 min-w-0 min-h-boton border border-borde-defecto rounded px-3 py-2 text-sm bg-superficie-base text-texto-principal"
             />
             <input
               aria-label="Valor de la especificación"
               placeholder="Valor (ej. acrílico)"
               value={s.valor}
               onChange={(e) => actualizarSpec(i, 'valor', e.target.value)}
-              className="flex-1 min-w-0 border border-borde-defecto rounded px-3 py-2 text-sm bg-superficie-base text-texto-principal"
+              className="flex-1 min-w-0 min-h-boton border border-borde-defecto rounded px-3 py-2 text-sm bg-superficie-base text-texto-principal"
             />
             <Button type="button" variante="fantasma" tamano="sm" aria-label="Quitar especificación" onClick={() => quitarSpec(i)}>
               ×
