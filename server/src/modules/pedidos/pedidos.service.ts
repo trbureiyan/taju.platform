@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import mongoose, { Types, type HydratedDocument } from 'mongoose'
+import mongoose, { type ClientSession, Types, type HydratedDocument } from 'mongoose'
 import { Pedido, type IPedido } from '../../models/Pedido.js'
 import { Categoria } from '../../models/Categoria.js'
 import { Producto } from '../../models/Producto.js'
@@ -91,10 +91,31 @@ interface CrearPedidoInput {
 }
 
 /**
+ * Corta si la cuenta ya llego al tope de pedidos sin confirmar y el taller nunca le confirmo ninguno.
+ * @param session - La transaccion en curso; sin ella la respuesta es orientativa y puede quedar vieja.
+ * @throws AppError(409) si no queda cupo.
+ */
+async function exigirCupo(clienteId: string, session: ClientSession | null = null): Promise<void> {
+  const pendientes = await Pedido.countDocuments({
+    cliente: { $eq: clienteId },
+    estado: { $in: ESTADOS_SIN_CONFIRMAR },
+  }).session(session)
+  if (pendientes < PEDIDOS_PENDIENTES_MAXIMOS) return
+  const conocido = await Pedido.exists({
+    cliente: { $eq: clienteId },
+    estado: { $in: ESTADOS_DE_CLIENTE_CONOCIDO },
+  }).session(session)
+  if (!conocido) throw new AppError(409, MENSAJE_PEDIDOS_PENDIENTES)
+}
+
+/**
  * Crea un pedido nuevo con sus imagenes de referencia, protegido contra duplicados.
  * @param input - Datos del formulario de pedido, incluidos los archivos ya validados por uploadImagen.
  * @returns El documento del pedido recien creado.
- * @throws AppError(400) si la categoria o el producto no existen o estan inactivos.
+ * @throws AppError(400) si la categoria o el producto no existen o estan inactivos, si el producto es de otra
+ *         categoria o si a la solicitud le falta algo (ver faltantesDeSolicitud).
+ * @throws AppError(401) si la cuenta ya no existe.
+ * @throws AppError(409) si la cuenta no tiene cupo para mas pedidos sin confirmar (ver exigirCupo).
  * @throws AppError(409) si el mismo pedido (mismo cliente, especificacion y archivos) ya se recibio
  *         en los ultimos 60 s - ver claveIdempotencia.
  */
@@ -138,19 +159,9 @@ export async function crearPedido(input: CrearPedidoInput) {
   const reservaVigente = await IdempotenciaPedido.exists({ _id: clave, expiraEn: { $gt: new Date() } })
   if (reservaVigente) throw new AppError(409, MENSAJE_PEDIDO_DUPLICADO)
 
-  // va despues del duplicado (un reintento recibe su propio aviso) y antes de gastar subidas. No es atomico: envios
-  // simultaneos pueden pasarlo por unos pocos, y el limite por IP acota cuantos
-  const pendientes = await Pedido.countDocuments({
-    cliente: { $eq: input.clienteId },
-    estado: { $in: ESTADOS_SIN_CONFIRMAR },
-  })
-  if (pendientes >= PEDIDOS_PENDIENTES_MAXIMOS) {
-    const conocido = await Pedido.exists({
-      cliente: { $eq: input.clienteId },
-      estado: { $in: ESTADOS_DE_CLIENTE_CONOCIDO },
-    })
-    if (!conocido) throw new AppError(409, MENSAJE_PEDIDOS_PENDIENTES)
-  }
+  // va despues del duplicado (un reintento recibe su propio aviso) y antes de gastar subidas. Como el de arriba, no es
+  // la garantia: eso lo repite la transaccion
+  await exigirCupo(input.clienteId)
 
   // [DECISION] las subidas van antes y fuera de la transaccion - una transaccion abierta durante I/O externo
   // arriesga el limite de 60s de Mongo. Tradeoff: el perdedor de una carrera simultanea sube igual sus imagenes;
@@ -191,6 +202,9 @@ export async function crearPedido(input: CrearPedidoInput) {
   let pedidoId: Types.ObjectId | undefined
   try {
     await session.withTransaction(async () => {
+      // primera escritura de la transaccion: dos envios de la misma cuenta chocan aqui, withTransaction reintenta al
+      // perdedor y su conteo ya incluye el pedido del otro. Contar e insertar a secas no escribe nada en comun
+      await Usuario.updateOne({ _id: { $eq: input.clienteId } }, { $inc: { turnoPedidos: 1 } }, { session })
       const ahora = new Date()
       // reserva vencida que el monitor TTL todavia no borro: se libera aqui, dentro de la misma transaccion
       await IdempotenciaPedido.deleteOne({ _id: clave, expiraEn: { $lte: ahora } }, { session })
@@ -199,6 +213,8 @@ export async function crearPedido(input: CrearPedidoInput) {
         [{ _id: clave, pedido: pedidoId, expiraEn: new Date(ahora.getTime() + VENTANA_IDEMPOTENCIA_MS) }],
         { session },
       )
+      // despues de la reserva: un envio repetido recibe el aviso de duplicado y no el del tope
+      await exigirCupo(input.clienteId, session)
       await Pedido.create(
         [armarPedido(pedidoId, { ...input, esDimensionPersonalizada }, producto, categoria, cliente, imagenesReferencia)],
         { session },
