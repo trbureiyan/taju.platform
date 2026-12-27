@@ -35,9 +35,14 @@ export function faltantesParaAvanzar(p: PedidoAdmin, destino: EstadoPedido): str
   return faltan
 }
 
+/** Lo anotado por el taller se puede corregir hasta que entra a produccion; lo que envio un cliente, no. */
+export function sePuedeCorregir(p: PedidoAdmin): boolean {
+  return Boolean(p.origen && p.origen !== 'web') && CANCELABLES.includes(p.estado)
+}
+
 /** La medida personalizada exige una confirmacion explicita del taller al entrar a produccion. */
 export function requiereConfirmacionDimension(p: PedidoAdmin, destino: EstadoPedido): boolean {
-  return destino === 'en_produccion' && p.dimensiones.esDimensionPersonalizada && !p.confirmacionDimensionPersonalizada
+  return destino === 'en_produccion' && Boolean(p.dimensiones?.esDimensionPersonalizada) && !p.confirmacionDimensionPersonalizada
 }
 
 /** Solicitud abierta a la que el taller todavia no le ha escrito. */

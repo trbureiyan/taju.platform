@@ -14,6 +14,9 @@ const RUTAS = [
   ['post', '/abc123/contacto'],
   ['patch', '/abc123/acuerdo'],
   ['patch', '/abc123/cancelar'],
+  ['get', '/taller/contexto'],
+  ['post', '/taller'],
+  ['patch', '/abc123/taller'],
 ] as const
 
 describe('pedidos | limite de peticiones por ruta', () => {

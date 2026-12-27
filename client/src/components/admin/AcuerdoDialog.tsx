@@ -51,7 +51,9 @@ function FormularioAcuerdo({
   onCerrar: () => void
   onGuardado: (p: PedidoAdmin) => void
 }) {
-  const acordada = pedido.fechaEntrega ? partesBogota(pedido.fechaEntrega) : { fecha: '', hora: '' }
+  const partes = pedido.fechaEntrega ? partesBogota(pedido.fechaEntrega) : { fecha: '', hora: '' }
+  // un dia anotado sin hora viene guardado al final del dia: esa hora no se muestra ni se reenvia
+  const acordada = pedido.fechaSinHora ? { fecha: partes.fecha, hora: '' } : partes
   const [fecha, setFecha] = useState(acordada.fecha)
   const [hora, setHora] = useState(acordada.hora)
   const [metodo, setMetodo] = useState<MetodoEntrega>(pedido.entrega.metodo)
@@ -79,7 +81,8 @@ function FormularioAcuerdo({
   async function guardar(e: FormEvent) {
     e.preventDefault()
     const nuevos: typeof errores = {}
-    if (Boolean(fecha) !== Boolean(hora)) nuevos.fecha = 'Completa fecha y hora, o deja las dos vacías.'
+    const sigueSinHora = Boolean(pedido.fechaSinHora) && fecha === acordada.fecha && !hora
+    if (Boolean(fecha) !== Boolean(hora) && !sigueSinHora) nuevos.fecha = 'Completa fecha y hora, o deja las dos vacías.'
     // solo se revisa y se envia una fecha distinta: un pedido ya vencido tiene que seguir editable
     const cambioFecha = fecha !== acordada.fecha || hora !== acordada.hora
     if (cambioFecha && fecha && hora) {
@@ -119,9 +122,11 @@ function FormularioAcuerdo({
   return (
     <form onSubmit={guardar} noValidate className="flex flex-col gap-4">
       <p className="text-sm text-texto-secundario">
-        {pedido.fechaDeseada
-          ? `El cliente pidió: ${fechaConHora(pedido.fechaDeseada)}.`
-          : 'El cliente no indicó fecha.'}
+        {pedido.origen && pedido.origen !== 'web'
+          ? `Anotado en el taller: ${pedido.descripcion}`
+          : pedido.fechaDeseada
+            ? `El cliente pidió: ${fechaConHora(pedido.fechaDeseada)}.`
+            : 'El cliente no indicó fecha.'}
       </p>
 
       <div className="grid grid-cols-2 gap-3">

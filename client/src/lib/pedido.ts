@@ -58,6 +58,18 @@ export function fechaConHora(iso: string): string {
   return `${dia}, ${soloHora(iso)}`
 }
 
+/** La entrega acordada: con hora, o solo el dia si se anoto sin ella. */
+export function fechaDeEntrega(p: { fechaEntrega: string | null; fechaSinHora?: boolean }): string {
+  if (!p.fechaEntrega) return ''
+  if (!p.fechaSinHora) return fechaConHora(p.fechaEntrega)
+  return new Date(p.fechaEntrega).toLocaleDateString('es-CO', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'America/Bogota',
+  })
+}
+
 /**
  * Completa lo que un pedido guardado antes de la solicitud no trae (contacto, entrega, fechas, anticipo). El servidor
  * actual siempre los manda, pero un documento antiguo, o un servidor sin actualizar, no: las vistas leen estos campos

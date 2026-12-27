@@ -3,12 +3,14 @@ import {
   ESTADOS_PEDIDO,
   FAMILIAS,
   MEDIOS_PAGO,
+  ORIGENES_PEDIDO,
   METODOS_ENTREGA,
   TIPOS_IMAGEN,
   type EstadoPedido,
   type Familia,
   type MedioPago,
   type MetodoEntrega,
+  type OrigenPedido,
   type TipoImagen,
 } from '../types/index.js'
 
@@ -77,14 +79,21 @@ interface IPago {
 // ─── Documento principal ──────────────────────────────────────────────────────
 
 export interface IPedido extends Document {
-  cliente: Types.ObjectId
-  producto: IProductoEmbebido
-  categoria: ICategoriaEmbebida
+  // lo que sigue es obligatorio solo en los pedidos web; los que anota el taller no tienen cuenta ni especificacion
+  cliente?: Types.ObjectId | null
+  producto?: IProductoEmbebido
+  categoria?: ICategoriaEmbebida
   descripcion: string
-  dimensiones: IDimensiones
-  cantidad: number
-  colores: string
-  materiales: string
+  dimensiones?: IDimensiones
+  cantidad?: number
+  colores?: string
+  materiales?: string
+  origen: OrigenPedido
+  // quien lo anoto (cuenta del panel) y quien lo hace (nombre, todavia sin cuenta propia)
+  registradoPor?: Types.ObjectId
+  responsable?: string
+  // la entrega anotada por el taller puede tener dia sin hora: fechaEntrega queda a las 23:59 de Bogota
+  fechaSinHora: boolean
   imagenesReferencia: IImagenReferencia[]
   estado: EstadoPedido
   fechaSolicitud: Date
@@ -172,15 +181,24 @@ const pagoSchema = new Schema<IPago>(
 
 // timestamps no viene de aqui: fechaSolicitud es explicito porque queremos ese nombre en la API,
 // no createdAt/updatedAt genericos de mongoose
+// los pedidos anteriores no tienen origen: al leerlos mongoose les pone 'web' y conservan sus obligatorios
+function esWeb(this: IPedido): boolean {
+  return this.origen === 'web'
+}
+
 const pedidoSchema = new Schema<IPedido>({
-  cliente: { type: Schema.Types.ObjectId, ref: 'Usuario', required: true },
-  producto: { type: productoEmbebidoSchema, required: true },
-  categoria: { type: categoriaEmbebidaSchema, required: true },
+  cliente: { type: Schema.Types.ObjectId, ref: 'Usuario', required: esWeb },
+  producto: { type: productoEmbebidoSchema, required: esWeb },
+  categoria: { type: categoriaEmbebidaSchema, required: esWeb },
   descripcion: { type: String, required: true },
-  dimensiones: { type: dimensionesSchema, required: true },
-  cantidad: { type: Number, required: true, min: 1 },
-  colores: { type: String, required: true },
-  materiales: { type: String, required: true },
+  dimensiones: { type: dimensionesSchema, required: esWeb },
+  cantidad: { type: Number, required: esWeb, min: 1 },
+  colores: { type: String, required: esWeb },
+  materiales: { type: String, required: esWeb },
+  origen: { type: String, enum: ORIGENES_PEDIDO, default: 'web' },
+  registradoPor: { type: Schema.Types.ObjectId, ref: 'Usuario' },
+  responsable: { type: String },
+  fechaSinHora: { type: Boolean, default: false },
   imagenesReferencia: { type: [imagenReferenciaSchema], default: [] },
   estado: { type: String, enum: ESTADOS_PEDIDO, default: 'recibido' },
   fechaSolicitud: { type: Date, default: Date.now },

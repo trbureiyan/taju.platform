@@ -3,12 +3,13 @@ import { MessageCircle } from 'lucide-react'
 import { api } from '../../lib/api'
 import { POR_PAGINA_CERRADOS, cargarActivos, cargarCerrados, sinRepetidos } from '../../lib/listadoPedidos'
 import type { PedidoAdmin } from '../../types'
-import { CLASES_ESTADO, ETIQUETAS_ESTADO, ETIQUETAS_MEDIO_PAGO } from '../../types'
+import { CLASES_ESTADO, ETIQUETAS_ESTADO, ETIQUETAS_MEDIO_PAGO, ETIQUETAS_ORIGEN } from '../../types'
 import { Button } from '../../components/ui/Button'
 import { Dialog } from '../../components/ui/Dialog'
 import { useSnackbar } from '../../components/ui/Snackbar'
 import { AcuerdoDialog } from '../../components/admin/AcuerdoDialog'
-import { codigoPedido, fechaConHora, normalizarPedido } from '../../lib/pedido'
+import { AnotarPedido } from '../../components/admin/AnotarPedido'
+import { codigoPedido, fechaConHora, fechaDeEntrega, normalizarPedido } from '../../lib/pedido'
 import { enlaceWhatsAppA } from '../../lib/whatsapp'
 import { mensajeAlCliente } from '../../lib/mensajePedido'
 import { limiteDeContacto } from '../../lib/horario'
@@ -21,6 +22,7 @@ import {
   promesaVencida,
   requiereConfirmacionDimension,
   sePuedeCancelar,
+  sePuedeCorregir,
   textoEntrega,
 } from '../../lib/pedidoAdmin'
 
@@ -41,6 +43,7 @@ export function AdminPedidosPage() {
   // id de la fila en vuelo - deshabilita sus botones sin tocar el resto de la tabla y evita el doble clic
   const [actualizando, setActualizando] = useState<string | null>(null)
   const [acuerdoDe, setAcuerdoDe] = useState<PedidoAdmin | null>(null)
+  const [corrigiendo, setCorrigiendo] = useState<PedidoAdmin | null>(null)
   const [confirmacion, setConfirmacion] = useState<Confirmacion | null>(null)
   const [filtro, setFiltro] = useState<Filtro>('todos')
   // pagina de cerrados que toca pedir; null cuando ya no quedan
@@ -76,6 +79,14 @@ export function AdminPedidosPage() {
 
   function reemplazarFila(actualizado: PedidoAdmin) {
     setPedidos((prev) => prev.map((p) => (p._id === actualizado._id ? normalizarPedido(actualizado) : p)))
+  }
+
+  // lo anotado entra arriba (es el mas reciente); una correccion reemplaza su fila
+  function guardarAnotado(guardado: PedidoAdmin) {
+    const nuevo = normalizarPedido(guardado)
+    setPedidos((prev) =>
+      prev.some((p) => p._id === nuevo._id) ? prev.map((p) => (p._id === nuevo._id ? nuevo : p)) : [nuevo, ...prev],
+    )
   }
 
   // las tres acciones de una fila comparten el mismo ciclo: en vuelo, reemplazar la fila con la respuesta del
@@ -155,7 +166,9 @@ export function AdminPedidosPage() {
 
   return (
     <section>
-      <h1 className="text-h2 font-semibold text-texto-principal mb-6">Gestión de pedidos</h1>
+      <h1 className="text-h2 font-semibold text-texto-principal mb-4">Gestión de pedidos</h1>
+
+      <AnotarPedido corregir={corrigiendo} onTerminarCorreccion={() => setCorrigiendo(null)} onGuardado={guardarAnotado} />
 
       {cargando && <p className="text-texto-secundario">Cargando pedidos…</p>}
 
@@ -233,6 +246,12 @@ export function AdminPedidosPage() {
                           <MessageCircle aria-hidden="true" size={14} />
                           {pedido.contacto.telefono}
                         </a>
+                        {pedido.origen && pedido.origen !== 'web' && (
+                          <p className="text-xs text-texto-tenue">{ETIQUETAS_ORIGEN[pedido.origen]}</p>
+                        )}
+                        {pedido.responsable && (
+                          <p className="text-xs text-texto-secundario">Lo hace {pedido.responsable}</p>
+                        )}
                         {sinContactar && (
                           <p
                             className={[
@@ -244,16 +263,16 @@ export function AdminPedidosPage() {
                           </p>
                         )}
                       </td>
-                      <td className="py-3 pr-4 text-texto-principal">{pedido.producto.nombre}</td>
-                      <td className="py-3 pr-4 text-texto-principal">{pedido.categoria.nombre}</td>
+                      <td className="py-3 pr-4 text-texto-principal">{pedido.producto?.nombre ?? '—'}</td>
+                      <td className="py-3 pr-4 text-texto-principal">{pedido.categoria?.nombre ?? '—'}</td>
                       <td className="py-3 pr-4 text-texto-secundario max-w-[140px] truncate">{pedido.descripcion}</td>
                       <td className="py-3 pr-4 text-texto-secundario whitespace-nowrap tabular-nums">
-                        {pedido.dimensiones.valor} cm
-                        {pedido.dimensiones.esDimensionPersonalizada && (
+                        {pedido.dimensiones ? `${pedido.dimensiones.valor} cm` : '—'}
+                        {pedido.dimensiones?.esDimensionPersonalizada && (
                           <span className="block text-xs text-texto-tenue">(personalizada)</span>
                         )}
                       </td>
-                      <td className="py-3 pr-4 text-texto-principal tabular-nums">{pedido.cantidad}</td>
+                      <td className="py-3 pr-4 text-texto-principal tabular-nums">{pedido.cantidad ?? '—'}</td>
                       <td className="py-3 pr-4 text-texto-tenue whitespace-nowrap">
                         {new Date(pedido.fechaSolicitud).toLocaleDateString('es-CO', {
                           day: 'numeric',
@@ -263,7 +282,7 @@ export function AdminPedidosPage() {
                       </td>
                       <td className="py-3 pr-4 text-xs text-texto-secundario [&>p]:max-w-[220px] [&>p]:min-w-[140px] [&>p]:[overflow-wrap:anywhere]">
                         <p>Deseada: {pedido.fechaDeseada ? fechaConHora(pedido.fechaDeseada) : 'sin fecha'}</p>
-                        <p>Acordada: {pedido.fechaEntrega ? fechaConHora(pedido.fechaEntrega) : 'pendiente'}</p>
+                        <p>Acordada: {pedido.fechaEntrega ? fechaDeEntrega(pedido) : 'pendiente'}</p>
                         <p>Entrega: {textoEntrega(pedido)}</p>
                         <p className="tabular-nums">
                           Anticipo:{' '}
@@ -318,6 +337,11 @@ export function AdminPedidosPage() {
                               Registrar acuerdo
                             </Button>
                           )}
+                          {sePuedeCorregir(pedido) && (
+                            <Button variante="fantasma" tamano="sm" onClick={() => setCorrigiendo(pedido)}>
+                              Corregir anotación
+                            </Button>
+                          )}
                           {sePuedeCancelar(pedido.estado) && (
                             <Button
                               variante="fantasma"
@@ -362,7 +386,9 @@ export function AdminPedidosPage() {
       >
         <p className="text-sm text-texto-secundario">
           {confirmacion?.tipo === 'cancelar'
-            ? 'El cliente lo verá como cancelado. No se puede deshacer.'
+            ? confirmacion.pedido.cliente
+              ? 'El cliente lo verá como cancelado. No se puede deshacer.'
+              : 'Sale de la agenda. No se puede deshacer.'
             : pideDimension
               ? 'Este pedido tiene una medida personalizada. Confirma que ya la revisaste. No se puede deshacer.'
               : 'No se puede deshacer.'}

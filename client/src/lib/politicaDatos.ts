@@ -1,5 +1,5 @@
 // espejo de VERSION_POLITICA_DATOS en server/src/modules/auth/auth.service.ts: se suben juntas cuando el texto cambia de fondo
-export const VERSION_POLITICA_DATOS = '2026-12-23'
+export const VERSION_POLITICA_DATOS = '2026-12-27'
 
 // [DECISION] solo se publica lo necesario: el art. 12 de la Ley 1581 pide identificar al responsable, una dirección
 // (física o electrónica) y un teléfono. TaJú confirmó publicar estos datos. Una prueba bloquea el paso a main si vuelve
@@ -35,6 +35,7 @@ export const TEXTOS_POLITICA: SeccionPolitica[] = [
     titulo: 'Qué datos guardamos',
     parrafos: [
       'Tu nombre, tu correo y tu contraseña (esta última guardada de forma que nadie puede leerla). Al pedir, también tu celular, la dirección de entrega, las imágenes de referencia que subas y el texto de personalización que escribas.',
+      'Si pides por WhatsApp o en el local, sin crear cuenta, el taller puede anotar tu nombre, tu celular, lo que pediste, la dirección de entrega y el anticipo, solo para elaborar y entregar tu pedido. Puedes pedirnos verlos, corregirlos o borrarlos.',
     ],
   },
   {

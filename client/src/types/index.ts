@@ -138,9 +138,27 @@ export interface Pedido {
 }
 
 // en el panel de admin el pedido siempre viene con el cliente populado, nunca solo el id
-export type PedidoAdmin = Omit<Pedido, 'cliente'> & {
-  // null cuando la cuenta se borro (supresion de datos): el nombre y el celular viven en el pedido
-  cliente: { _id: string; email: string } | null
+// los que anota el taller no tienen cuenta ni especificacion: solo contacto, descripcion y lo acordado
+type SoloWeb = 'producto' | 'categoria' | 'dimensiones' | 'cantidad' | 'colores' | 'materiales'
+
+export type OrigenPedido = 'web' | 'whatsapp' | 'local'
+
+export type PedidoAdmin = Omit<Pedido, 'cliente' | SoloWeb> &
+  Partial<Pick<Pedido, SoloWeb>> & {
+    // null en los pedidos del taller, o cuando la cuenta se borro (supresion de datos): el nombre y el celular
+    // viven en el pedido
+    cliente: { _id: string; email: string } | null
+    // ausente en los pedidos anteriores: son de la web
+    origen?: OrigenPedido
+    responsable?: string
+    // dia de entrega sin hora acordada
+    fechaSinHora?: boolean
+  }
+
+export const ETIQUETAS_ORIGEN: Record<OrigenPedido, string> = {
+  web: 'Web',
+  whatsapp: 'WhatsApp',
+  local: 'En el local',
 }
 
 // ─── Presentacion ─────────────────────────────────────────────────────────────
