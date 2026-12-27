@@ -28,7 +28,7 @@ describe('faltantesParaAvanzar', () => {
     const p = pedidoAdmin({
       estado: 'en_revision',
       contactadoEn: '2026-09-28T15:00:00.000Z',
-      fechaEntrega: '2026-10-05T15:00:00.000Z',
+      fechaEntrega: '2099-10-05T15:00:00.000Z',
     })
     expect(faltantesParaAvanzar(p, 'confirmado')).toEqual([])
   })

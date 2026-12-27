@@ -1,6 +1,7 @@
 import type { Producto } from '../types'
 import { horasDeEntrega } from './horario'
 import { validarFechaDeseada } from './fechaDeseada'
+import { soloVisible } from './texto'
 import {
   cantidadMinimaDe,
   CANTIDAD_MAXIMA,
@@ -101,10 +102,12 @@ export function validarMomento(
       e.dimensionCustom = 'Necesitamos una medida mayor a 0 para calcular tu pieza. Escríbela en centímetros.'
     } else if (medida > MEDIDA_MAXIMA_CM) {
       e[campoMedida] = MENSAJE_MEDIDA_MAXIMA
+    } else if (personalizada && !/^\d+(\.\d)?$/.test(campos.dimensionCustom.trim())) {
+      e.dimensionCustom = 'Escribe la medida con un decimal como máximo, por ejemplo 22,5.'
     }
     const cantidad = Number(campos.cantidad)
     const minimo = cantidadMinimaDe(producto.precio)
-    if (campos.cantidad.trim() !== '' && !Number.isInteger(cantidad)) {
+    if (campos.cantidad.trim() !== '' && !/^-?\d+$/.test(campos.cantidad.trim())) {
       e.cantidad = 'Las piezas se piden completas. Escribe la cantidad en números enteros, por ejemplo 2.'
     } else if (!campos.cantidad.trim() || cantidad < 1) {
       e.cantidad = 'Necesitamos al menos 1 pieza para cotizar tu pedido. Escribe cuántas quieres.'
@@ -113,15 +116,15 @@ export function validarMomento(
     } else if (cantidad > CANTIDAD_MAXIMA) {
       e.cantidad = MENSAJE_CANTIDAD_MAXIMA
     }
-    if (!campos.colores.trim()) e.colores = 'Indica los colores que quieres. Los necesitamos para cotizar y producir.'
-    if (!campos.materiales.trim()) {
+    if (!soloVisible(campos.colores)) e.colores = 'Indica los colores que quieres. Los necesitamos para cotizar y producir.'
+    if (!soloVisible(campos.materiales)) {
       e.materiales = 'Indica el material. Si no lo sabes, cuéntanos para qué lo vas a usar y te asesoramos.'
     }
   }
 
   if (numero === 2) {
     if (exigeReferencia(producto.categoria.familia) && archivos.length === 0) e.archivos = MENSAJE_FALTA_REFERENCIA
-    if (!campos.descripcion.trim()) e.descripcion = 'Cuéntanos qué necesitas. Con eso podemos cotizarlo.'
+    if (!soloVisible(campos.descripcion)) e.descripcion = 'Cuéntanos qué necesitas. Con eso podemos cotizarlo.'
   }
 
   if (numero === 3) {

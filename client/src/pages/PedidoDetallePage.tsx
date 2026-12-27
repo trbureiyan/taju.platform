@@ -18,8 +18,8 @@ function paresDePedido(pedido: Pedido): ParEspecificacion[] {
     {
       etiqueta: 'Medida',
       valor: pedido.dimensiones.esDimensionPersonalizada
-        ? `${pedido.dimensiones.valor} ${pedido.dimensiones.unidad} (medida personalizada)`
-        : `${pedido.dimensiones.valor} ${pedido.dimensiones.unidad}`,
+        ? `${pedido.dimensiones.valor.toLocaleString('es-CO')} ${pedido.dimensiones.unidad} (medida personalizada)`
+        : `${pedido.dimensiones.valor.toLocaleString('es-CO')} ${pedido.dimensiones.unidad}`,
     },
     { etiqueta: 'Cantidad', valor: pedido.cantidad },
     ...(pedido.contacto?.telefono ? [{ etiqueta: 'Celular', valor: pedido.contacto.telefono }] : []),
@@ -131,6 +131,7 @@ function DetallePedido({ id, inicial }: { id: string; inicial?: Pedido }) {
       </div>
 
       <AccionesPedido
+        conAnticipo={Boolean(pedido.pago)}
         productoId={pedido.producto._id}
         pedidoId={pedido._id}
         nombreProducto={pedido.producto.nombre}

@@ -521,9 +521,10 @@ describe('tope de pedidos sin confirmar con envios simultaneos', () => {
     expect(await Pedido.countDocuments()).toBe(10)
     expect(eliminarImagen).toHaveBeenCalledTimes(3)
 
-    // lo rechazado no deja cupo ni reserva tomados: al cancelar uno, ese mismo envio entra
+    // lo rechazado no deja cupo ni reserva tomados: al cancelar uno (que ya no sea de hoy), ese mismo envio entra
     const [previo] = await Pedido.find({ descripcion: 'Previo 0' })
     await cancelarMiPedido(String(previo?._id), input.clienteId)
+    await envejecer('Previo 0')
     await crearPedido(envios[resultados.findIndex((r) => r.status === 'rejected')]!)
     expect(await Pedido.countDocuments({ estado: 'recibido' })).toBe(10)
   })
@@ -564,7 +565,21 @@ describe('tope de pedidos sin confirmar con envios simultaneos', () => {
   })
 })
 
+// por la coleccion: fechaSolicitud es la fecha de creacion y Mongoose no la deja reescribir
+async function envejecer(descripcion: string) {
+  await Pedido.collection.updateOne({ descripcion }, { $set: { fechaSolicitud: new Date(Date.now() - 2 * 86_400_000) } })
+}
+
 describe('tope de pedidos sin confirmar tras una cancelacion', () => {
+  it('crear y cancelar en bucle no libera cupo el mismo dia', async () => {
+    const { input } = await pedidoBase()
+    for (let i = 0; i < 10; i++) {
+      const pedido = await crearPedido({ ...input, descripcion: `Bucle ${i}` })
+      await cancelarMiPedido(String(pedido._id), input.clienteId)
+    }
+    await expect(crearPedido({ ...input, descripcion: 'El siguiente' })).rejects.toThrow(MENSAJE_PEDIDOS_PENDIENTES)
+  })
+
   // diez pendientes y ademas un pedido cancelado, con o sin haber pasado antes por confirmado
   async function cuentaLlena(historial: EstadoPedido[]) {
     const { input } = await pedidoBase()
@@ -577,6 +592,7 @@ describe('tope de pedidos sin confirmar tras una cancelacion', () => {
         $push: { historialEstados: { $each: historial.map((estadoNuevo) => ({ estadoAnterior: 'recibido', estadoNuevo, actor: input.clienteId, fecha: new Date() })) } },
       },
     )
+    await envejecer('El que se cancela')
     await crearPedido({ ...input, descripcion: 'Previo 10' })
     return input
   }

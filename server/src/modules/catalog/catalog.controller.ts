@@ -3,7 +3,8 @@ import { z } from 'zod'
 import * as catalogService from './catalog.service.js'
 import { FAMILIAS, type Familia } from '../../types/index.js'
 import { asyncHandler } from '../../lib/errors.js'
-import { MENSAJES_VALIDACION, mensajeDeValidacion, nombreObligatorio } from '../../lib/validacion.js'
+import { CANTIDAD_MAXIMA, MEDIDA_MAXIMA_CM } from '../pedidos/pedidos.requisitos.js'
+import { MENSAJES_VALIDACION, MONTO_MAXIMO, mensajeDeValidacion, nombreObligatorio } from '../../lib/validacion.js'
 
 function esAdmin(req: Request): boolean {
   return req.usuario?.rol === 'administrador'
@@ -16,7 +17,13 @@ const crearCategoriaSchema = z.object({
   descripcion: z.string().max(500).default(''),
   familia: z.enum(FAMILIAS),
   dimensionesBase: z
-    .array(z.object({ etiqueta: z.string().trim().min(1), valor: z.number().positive() }))
+    .array(z.object({ etiqueta: z.string().trim().min(1).max(60), valor: z
+      .number()
+      .positive()
+      .max(MEDIDA_MAXIMA_CM, MENSAJES_VALIDACION.medidaCategoria)
+      // un decimal como maximo: es lo que acepta un pedido, y con mas la tarjeta siempre se rechazaria
+      .refine((v) => Math.round(v * 10) / 10 === v, MENSAJES_VALIDACION.medidaCategoria) }))
+    .max(20)
     .default([]),
 })
 
@@ -80,10 +87,14 @@ export const actualizarCategoria = asyncHandler(async (req: Request, res: Respon
 // ─── Productos ───────────────────────────────────────────────────────────────
 
 // pesos sin decimales: la web no los muestra, y un producto de $0 no tiene sentido
-const pesos = z.number().int(MENSAJES_VALIDACION.precio).positive(MENSAJES_VALIDACION.precio)
+const pesos = z
+  .number()
+  .int(MENSAJES_VALIDACION.precio)
+  .positive(MENSAJES_VALIDACION.precio)
+  .max(MONTO_MAXIMO, MENSAJES_VALIDACION.precioMaximo)
 
 const escalaPrecioSchema = z.object({
-  cantidadMinima: z.number().int().positive(),
+  cantidadMinima: z.number().int().positive().max(CANTIDAD_MAXIMA, MENSAJES_VALIDACION.escalaImposible),
   precioUnitario: pesos,
 })
 
@@ -105,13 +116,20 @@ const especificacionesSchema = z
   .unknown()
   .refine((r) => typeof r !== 'object' || r === null || Object.keys(r).every(claveValida), MENSAJES_VALIDACION.especificacion)
   .pipe(z.record(z.string(), z.string()))
+  .refine(
+    (r) => {
+      const pares = Object.entries(r)
+      return pares.length <= 30 && pares.every(([k, v]) => k.length <= 60 && v.length <= 200)
+    },
+    MENSAJES_VALIDACION.especificacionLarga,
+  )
 
 // al crear, imagenes llega como array de urls ya subidas. Despues solo se cambian por /productos/:id/fotos
 const crearProductoSchema = z.object({
   nombre: nombreObligatorio,
   descripcionTecnica: z.string().max(1000).default(''),
   categoria: z.string().regex(/^[a-f\d]{24}$/i),
-  imagenes: z.array(z.string()).max(catalogService.MAX_FOTOS_PRODUCTO, catalogService.MENSAJE_MAX_FOTOS).default([]),
+  imagenes: z.array(z.url({ protocol: /^https$/, error: MENSAJES_VALIDACION.imagenInvalida })).max(catalogService.MAX_FOTOS_PRODUCTO, catalogService.MENSAJE_MAX_FOTOS).default([]),
   especificacionesTecnicas: especificacionesSchema.default({}),
   precio: precioSchema.default({ unitario: null, escalas: [] }),
 })
@@ -122,6 +140,15 @@ const actualizarProductoSchema = z
     descripcionTecnica: z.string().max(1000).optional(),
     especificacionesTecnicas: especificacionesSchema.optional(),
     precio: precioSchema.optional(),
+    // el precio que mostro el formulario al abrir: si ya no es el guardado, otra persona lo cambio
+    precioAnterior: z
+      .object({
+        unitario: z.number().nullable().optional(),
+        escalas: z
+          .array(z.object({ cantidadMinima: z.number().nullable().optional(), precioUnitario: z.number().nullable().optional() }))
+          .optional(),
+      })
+      .optional(),
     activo: z.boolean().optional(),
   })
   .strict()
@@ -179,7 +206,8 @@ export const actualizarProducto = asyncHandler(async (req: Request, res: Respons
     res.status(400).json({ error: mensajeDeValidacion(parsed.error), detalle: z.flattenError(parsed.error) })
     return
   }
-  const producto = await catalogService.actualizarProducto(req.params.id as string, parsed.data)
+  const { precioAnterior, ...cambios } = parsed.data
+  const producto = await catalogService.actualizarProducto(req.params.id as string, cambios, precioAnterior)
   res.json(producto)
 })
 

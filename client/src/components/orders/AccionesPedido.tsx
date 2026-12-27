@@ -28,6 +28,7 @@ const ERROR_CANCELAR = 'No pudimos cancelar tu solicitud. Prueba de nuevo o escr
  * @prop nombreProducto - Para el mensaje de WhatsApp.
  * @prop codigo - Código del pedido (`codigoPedido()`), para que el taller lo identifique de inmediato.
  * @prop estado - Estado actual; decide si se ofrece cancelar.
+ * @prop conAnticipo - Con dinero recibido no se cancela desde aqui: se habla por WhatsApp.
  * @prop onCancelado - Recibe el pedido ya cancelado que devolvió el server.
  * @prop onRechazado - Se llama cuando el server rechaza con 409: el estado que vio el cliente ya no es el real.
  */
@@ -37,6 +38,7 @@ export function AccionesPedido({
   nombreProducto,
   codigo,
   estado,
+  conAnticipo,
   onCancelado,
   onRechazado,
 }: {
@@ -45,12 +47,13 @@ export function AccionesPedido({
   nombreProducto: string
   codigo: string
   estado: EstadoPedido
+  conAnticipo: boolean
   onCancelado: (pedido: Pedido) => void
   onRechazado: () => void
 }) {
   const rutaPedirDeNuevo = `/pedido/${productoId}?desde=${pedidoId}`
   const mensajeWhatsApp = `Hola, les escribo por mi pedido ${codigo} (${nombreProducto}).`
-  const puedeCancelar = PUEDE_CANCELAR.includes(estado)
+  const puedeCancelar = PUEDE_CANCELAR.includes(estado) && !conAnticipo
   const [confirmando, setConfirmando] = useState(false)
   const [cancelando, setCancelando] = useState(false)
   const { avisar } = useSnackbar()

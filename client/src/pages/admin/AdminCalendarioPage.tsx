@@ -133,7 +133,7 @@ function PedidoCard({ pedido }: { pedido: PedidoAdmin }) {
         )}
         <p className="font-medium text-texto-principal text-sm">{pedido.contacto.nombre || codigoPedido(pedido._id)}</p>
         <p className="text-xs text-texto-secundario">
-          {pedido.categoria.nombre} · {pedido.cantidad} u · {pedido.dimensiones.valor} cm
+          {pedido.categoria.nombre} · {pedido.cantidad} u · {pedido.dimensiones.valor.toLocaleString('es-CO')} cm
         </p>
         <p className="text-xs text-texto-tenue truncate max-w-xs">
           {pedido.descripcion.length > 60

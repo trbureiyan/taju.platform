@@ -2,6 +2,7 @@ import type { EstadoPedido, PedidoAdmin } from '../types'
 import { ErrorApi } from './api'
 import { DIAS_SIN_RESPUESTA } from './politicas'
 import { limiteDeContacto } from './horario'
+import { soloVisible } from './texto'
 
 // mapa lineal a proposito - el admin solo avanza un paso; cancelar es una accion aparte (ver pedidos.service)
 export const SIGUIENTE_ESTADO: Partial<Record<EstadoPedido, EstadoPedido>> = {
@@ -29,7 +30,10 @@ export function faltantesParaAvanzar(p: PedidoAdmin, destino: EstadoPedido): str
   if (destino === 'confirmado') {
     if (!p.contactadoEn) faltan.push('marcar que ya hablaste con el cliente')
     if (!p.fechaEntrega) faltan.push('la fecha de entrega acordada')
-    if (p.entrega.metodo === 'domicilio' && !p.entrega.detalle.trim()) faltan.push('la dirección de entrega')
+    if (p.entrega.metodo === 'domicilio' && !soloVisible(p.entrega.detalle)) faltan.push('la dirección de entrega')
+    if (p.estado === 'en_revision' && p.fechaEntrega && new Date(p.fechaEntrega) < new Date()) {
+      faltan.push('una fecha de entrega que no haya pasado')
+    }
   }
   if (destino === 'en_produccion' && !p.pago) faltan.push('el anticipo')
   return faltan
@@ -84,6 +88,8 @@ export function isoDesdePartes(fecha: string, hora: string): string {
   return new Date(`${fecha}T${hora}:00-05:00`).toISOString()
 }
 
+export const SIN_PERMISO = 'Tu cuenta ya no tiene permiso para usar el panel. Pide que lo revisen y vuelve a ingresar.'
+
 /**
  * Texto a mostrar cuando una accion del panel falla.
  * [DECISION] solo el 409 trae un motivo escrito para leerse (compuerta, pedido cerrado); red caida, 500 o un
@@ -92,5 +98,6 @@ export function isoDesdePartes(fecha: string, hora: string): string {
  * @param respaldo - Texto neutro para cualquier otro fallo.
  */
 export function mensajeDeError(err: unknown, respaldo: string): string {
+  if (err instanceof ErrorApi && err.estado === 403) return SIN_PERMISO
   return err instanceof ErrorApi && err.estado === 409 ? err.message : respaldo
 }

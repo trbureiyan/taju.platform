@@ -25,7 +25,8 @@ function renderizar(estado: EstadoPedido, onCancelado = vi.fn(), onRechazado = v
           pedidoId="abc123"
           nombreProducto="Topper luna"
           codigo="TJ-3F9A2C"
-          estado={estado}
+          conAnticipo={false}
+        estado={estado}
           onCancelado={onCancelado}
           onRechazado={onRechazado}
         />

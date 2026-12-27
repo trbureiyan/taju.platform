@@ -1,4 +1,10 @@
 import type { Familia, Precio } from '../types'
+import { CANTIDAD_MAXIMA } from './requisitos'
+
+// espejo de MONTO_MAXIMO en server/src/lib/validacion.ts
+export const MONTO_MAXIMO = 100_000_000
+export const ERROR_PRECIO_MAXIMO = 'El precio admite hasta $100.000.000. Revisa que no sobren ceros.'
+export const ERROR_ESCALA_IMPOSIBLE = 'Ninguna escala puede empezar en más de 10.000 unidades: es lo máximo que se puede pedir.'
 
 export interface EscalaEscrita {
   desde: string
@@ -33,15 +39,25 @@ export function construirPrecio(
 ): { precio: Precio } | { error: string } {
   if (familia !== 'superficies') {
     const valor = leerPesos(unitario)
-    return valor === null ? { error: ERROR_PRECIO } : { precio: { unitario: valor, escalas: [] } }
+    if (valor === null) return { error: ERROR_PRECIO }
+    if (valor > MONTO_MAXIMO) return { error: ERROR_PRECIO_MAXIMO }
+    return { precio: { unitario: valor, escalas: [] } }
   }
   const leidas = []
   for (const escala of escalas) {
     const cantidadMinima = Number(escala.desde)
     if (!Number.isInteger(cantidadMinima) || cantidadMinima < MINIMO_SUPERFICIES) return { error: ERROR_ESCALA }
+    if (cantidadMinima > CANTIDAD_MAXIMA) return { error: ERROR_ESCALA_IMPOSIBLE }
     const precioUnitario = leerPesos(escala.precio)
     if (precioUnitario === null) return { error: ERROR_PRECIO }
+    if (precioUnitario > MONTO_MAXIMO) return { error: ERROR_PRECIO_MAXIMO }
     leidas.push({ cantidadMinima, precioUnitario })
   }
   return { precio: { unitario: null, escalas: leidas } }
+}
+
+/** Si alguna escala de mas unidades cuesta mas por unidad que una de menos: casi siempre es un error de digitacion. */
+export function escalasQueSuben({ escalas }: Precio): boolean {
+  const orden = [...escalas].sort((a, b) => a.cantidadMinima - b.cantidadMinima)
+  return orden.some((e, i) => i > 0 && e.precioUnitario > orden[i - 1]!.precioUnitario)
 }

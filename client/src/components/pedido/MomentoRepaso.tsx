@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+import { MENSAJE_PRODUCTO_NO_DISPONIBLE } from '../../lib/errorEnvio'
 import { HojaResumen } from './HojaResumen'
 import { BotonWhatsApp } from '../shared/BotonWhatsApp'
 import { calcularPrecioTotal, formatearPesos } from '../../lib/precio'
@@ -44,6 +46,11 @@ export function MomentoRepaso({
       {errorEnvio && (
         <div role="alert" className="rounded-tarjeta border border-error-borde bg-error-fondo p-3">
           <p className="text-sm text-error-texto">{errorEnvio}</p>
+          {errorEnvio === MENSAJE_PRODUCTO_NO_DISPONIBLE && (
+            <Link to="/catalogo" className="mt-1 inline-flex min-h-boton items-center text-sm text-error-texto underline underline-offset-4">
+              Ver el catálogo
+            </Link>
+          )}
         </div>
       )}
 
