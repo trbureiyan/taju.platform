@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import * as catalogController from './catalog.controller.js'
 import { attachUsuarioOpcional, requireAuth } from '../../middleware/auth.js'
-import { requireRol } from '../../middleware/rbac.js'
+import { soloAdmin } from '../../middleware/rbac.js'
 
 // 300 por IP en 15 min (#122): una visita gasta dos o tres peticiones, asi que sobra para un taller detras de una
 // sola conexion y frena un script que quiera saturar el servidor. Definido en este archivo, igual que en pedidos,
@@ -32,9 +32,9 @@ export function crearCatalogoRouter({ max = 300, skip = () => process.env.NODE_E
   // lectura publica - cualquiera navega el catalogo sin cuenta; con sesion admin ve inactivos tambien
   router.get('/', limiteCatalogo, attachUsuarioOpcional, catalogController.listarProductos)
   router.get('/:id', limiteCatalogo, attachUsuarioOpcional, catalogController.obtenerProducto)
-  router.post('/', limiteCatalogo, requireAuth, requireRol('administrador'), catalogController.crearProducto)
-  router.patch('/:id', limiteCatalogo, requireAuth, requireRol('administrador'), catalogController.actualizarProducto)
-  router.delete('/:id', limiteCatalogo, requireAuth, requireRol('administrador'), catalogController.eliminarProducto)
+  router.post('/', limiteCatalogo, requireAuth, ...soloAdmin, catalogController.crearProducto)
+  router.patch('/:id', limiteCatalogo, requireAuth, ...soloAdmin, catalogController.actualizarProducto)
+  router.delete('/:id', limiteCatalogo, requireAuth, ...soloAdmin, catalogController.eliminarProducto)
 
   return router
 }

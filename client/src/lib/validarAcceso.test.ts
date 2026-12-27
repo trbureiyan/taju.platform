@@ -77,3 +77,11 @@ describe('errorDeAcceso', () => {
     expect(errorDeAcceso(new ErrorApi('mensaje interno del servidor', 500), 'ingreso').mensaje).not.toMatch(/interno/)
   })
 })
+
+describe('contraseña y el recorte de bcrypt', () => {
+  it('acepta 72 bytes y rechaza mas, contando las tildes como dos', () => {
+    expect(validarContrasena('a'.repeat(72))).toBeNull()
+    expect(validarContrasena('a'.repeat(73))).toMatch(/muy larga/)
+    expect(validarContrasena('ñ'.repeat(37))).toMatch(/muy larga/)
+  })
+})

@@ -43,6 +43,8 @@ interface IImagenReferencia {
   mimeType: TipoImagen
   tamano: number
   url: string
+  // [DECISION] opcional — los pedidos anteriores solo tienen la url; el borrado en Cloudinary (#141) lo necesita.
+  publicId?: string
 }
 
 // auditoria de cada cambio de estado - quien lo movio y cuando, para reclamos y seguimiento
@@ -134,6 +136,7 @@ const imagenReferenciaSchema = new Schema<IImagenReferencia>(
     mimeType: { type: String, enum: TIPOS_IMAGEN, default: 'image/jpeg' },
     tamano: { type: Number, required: true },
     url: { type: String, required: true },
+    publicId: { type: String },
   },
   { _id: false },
 )

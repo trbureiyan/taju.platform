@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import { requireAuth } from '../../middleware/auth.js'
-import { requireRol } from '../../middleware/rbac.js'
+import { soloAdmin } from '../../middleware/rbac.js'
 import { uploadImagen } from '../../middleware/upload.js'
 import { limitarSubidasEnCurso } from '../../middleware/limitarSubidasEnCurso.js'
 import * as pedidosController from './pedidos.controller.js'
@@ -32,16 +32,16 @@ export function crearPedidosRouter({ max = 100, skip = () => process.env.NODE_EN
   const router = Router()
 
   // todo requiere sesion - a diferencia del catalogo, ver pedidos siempre exige estar logueado
-  router.get('/', limitePedidos, requireAuth, requireRol('administrador'), pedidosController.getAllPedidos)
+  router.get('/', limitePedidos, requireAuth, ...soloAdmin, pedidosController.getAllPedidos)
   // el tope de subidas en curso va despues de requireAuth: una peticion sin sesion no debe ocupar un cupo
   router.post('/', limitePedidos, requireAuth, limitarSubidasEnCurso(), uploadImagen, pedidosController.crearPedido)
 
   // '/mis-pedidos' va antes de '/:id' o express la confundiria con un id de pedido
   router.get('/mis-pedidos', limitePedidos, requireAuth, pedidosController.getMisPedidos)
 
-  router.patch('/:id/estado', limitePedidos, requireAuth, requireRol('administrador'), pedidosController.actualizarEstado)
-  router.post('/:id/contacto', limitePedidos, requireAuth, requireRol('administrador'), pedidosController.marcarContactado)
-  router.patch('/:id/acuerdo', limitePedidos, requireAuth, requireRol('administrador'), pedidosController.registrarAcuerdo)
+  router.patch('/:id/estado', limitePedidos, requireAuth, ...soloAdmin, pedidosController.actualizarEstado)
+  router.post('/:id/contacto', limitePedidos, requireAuth, ...soloAdmin, pedidosController.marcarContactado)
+  router.patch('/:id/acuerdo', limitePedidos, requireAuth, ...soloAdmin, pedidosController.registrarAcuerdo)
   router.patch('/:id/cancelar', limitePedidos, requireAuth, pedidosController.cancelarMiPedido)
   router.get('/:id', limitePedidos, requireAuth, pedidosController.getPedidoById)
 
