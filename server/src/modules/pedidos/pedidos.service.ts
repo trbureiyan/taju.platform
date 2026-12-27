@@ -393,6 +393,8 @@ export interface CambiosAcuerdo {
   fechaEntrega?: Date | null
   entrega?: { metodo: MetodoEntrega; detalle: string }
   pago?: { monto: number; medio: MedioPago } | null
+  // con pago null: solo se quita si sigue siendo este
+  pagoAnterior?: { monto: number; medio: MedioPago }
 }
 
 
@@ -422,6 +424,10 @@ export async function registrarAcuerdo(pedidoId: string, cambios: CambiosAcuerdo
     // produccion exigio el anticipo: desde ahi se corrige el monto, pero no se quita
     if (pedido.estado === 'en_produccion' || pedido.estado === 'listo_para_entrega') {
       throw new AppError(409, 'Este pedido ya está en producción: el anticipo se puede corregir, pero no quitar.')
+    }
+    const visto = cambios.pagoAnterior
+    if (pedido.pago && visto && (pedido.pago.monto !== visto.monto || pedido.pago.medio !== visto.medio)) {
+      throw new AppError(409, 'El anticipo cambió mientras editabas. Recarga la página para ver el actual.')
     }
     pedido.pago = null
   }

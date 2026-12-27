@@ -1,4 +1,4 @@
-import { useEffect, useState, type FocusEvent } from 'react'
+import { useEffect, useRef, useState, type FocusEvent } from 'react'
 import { MessageCircle } from 'lucide-react'
 import { api, ErrorApi } from '../../lib/api'
 import { POR_PAGINA_CERRADOS, cargarActivos, cargarCerrados, sinRepetidos } from '../../lib/listadoPedidos'
@@ -48,6 +48,8 @@ export function AdminPedidosPage() {
   const [paginaCerrados, setPaginaCerrados] = useState<number | null>(null)
   const [cargandoCerrados, setCargandoCerrados] = useState(false)
   const { avisar } = useSnackbar()
+  // tras un 403, lo que llegue de una carga anterior no vuelve a pintar datos
+  const sinPermiso = useRef(false)
 
   useEffect(() => {
     // si fallan los cerrados, los activos se muestran igual y los cerrados quedan para pedirlos con el boton
@@ -66,6 +68,7 @@ export function AdminPedidosPage() {
     setCargandoCerrados(true)
     try {
       const lote = await cargarCerrados(paginaCerrados)
+      if (sinPermiso.current) return
       setPedidos((prev) => sinRepetidos([...prev, ...lote]))
       setPaginaCerrados(lote.length === POR_PAGINA_CERRADOS ? paginaCerrados + 1 : null)
     } catch {
@@ -81,7 +84,10 @@ export function AdminPedidosPage() {
       const frescos = [...activos, ...cerrados]
       const vistos = new Set(frescos.map((p) => p._id))
       // se conservan los cerrados de paginas posteriores; un activo que ya no llega es que se cerro
+      if (sinPermiso.current) return
       setPedidos((prev) => sinRepetidos([...frescos, ...prev.filter((p) => !vistos.has(p._id) && estaCerrado(p))]))
+      // con la primera pagina llena puede haber mas; las repetidas se descartan al cargarlas
+      setPaginaCerrados(cerrados.length === POR_PAGINA_CERRADOS ? 2 : null)
     } catch {
       avisar(ERROR_CARGA, { tono: 'error' })
     }
@@ -105,7 +111,10 @@ export function AdminPedidosPage() {
     } catch (err) {
       avisar(mensajeDeError(err, ERROR_ACCION), { tono: 'error' })
       if (err instanceof ErrorApi && err.estado === 403) {
-        // sin permiso no se deja en pantalla lo ya cargado
+        // sin permiso no se deja en pantalla lo ya cargado, dialogos incluidos
+        sinPermiso.current = true
+        setAcuerdoDe(null)
+        setConfirmacion(null)
         setPedidos([])
         setPaginaCerrados(null)
         setError(SIN_PERMISO)

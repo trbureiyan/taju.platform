@@ -51,6 +51,17 @@ describe('validaciones del catalogo', () => {
     expect(res.status).toBe(400)
   })
 
+  it('de dos cambios de precio a la vez solo entra uno', async () => {
+    const { _id } = await Producto.create({ nombre: 'Topper', categoria: await categoria(), precio: { unitario: 60_000 } })
+    const precioAnterior = { unitario: 60_000, escalas: [] }
+
+    const resultados = await Promise.all(
+      [70_000, 80_000, 90_000].map((unitario) => patch(String(_id), { precio: { unitario }, precioAnterior })),
+    )
+
+    expect(resultados.map((r) => r.status).sort()).toEqual([200, 409, 409])
+  })
+
   it('avisa si el precio cambio desde que se abrio el formulario', async () => {
     const { _id } = await Producto.create({ nombre: 'Topper', categoria: await categoria(), precio: { unitario: 60_000 } })
     const alAbrir = { unitario: 60_000, escalas: [] }

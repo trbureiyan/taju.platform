@@ -170,7 +170,7 @@ describe('AcuerdoDialog', () => {
     await guardar()
 
     await waitFor(() => expect(patchMock).toHaveBeenCalled())
-    expect(patchMock.mock.calls[0][1]).toEqual({ pago: null })
+    expect(patchMock.mock.calls[0][1]).toEqual({ pago: null, pagoAnterior: { monto: 50000, medio: 'nequi' } })
   })
 
   it('si el server rechaza, avisa con el motivo y deja el dialogo abierto', async () => {

@@ -1,3 +1,4 @@
+import mongoose from 'mongoose'
 import { Categoria } from '../../models/Categoria.js'
 import { Producto } from '../../models/Producto.js'
 import type { Familia } from '../../types/index.js'
@@ -133,6 +134,9 @@ export async function obtenerProducto(id: string, esAdmin = false) {
   return { ...producto, categoria: categoriaPublica }
 }
 
+const MENSAJE_PRECIO_CAMBIADO =
+  'Alguien cambió el precio mientras editabas. Cancela y vuelve a abrir Editar para ver el actual.'
+
 type PrecioParcial = {
   unitario?: number | null
   escalas?: { cantidadMinima?: number | null; precioUnitario?: number | null }[]
@@ -198,10 +202,18 @@ export async function actualizarProducto(
   }
   // set + save y no findByIdAndUpdate: corre los validadores del modelo sobre lo que cambia
   const producto = await Producto.findOne({ _id: { $eq: id } })
-  if (producto && datos.precio && precioAnterior && comparable(producto.precio) !== comparable(precioAnterior)) {
-    throw new AppError(409, 'Alguien cambió el precio mientras editabas. Cancela y vuelve a abrir Editar para ver el actual.')
+  if (producto && datos.precio && precioAnterior) {
+    // tal como esta guardado: el guardado exige que siga igual, o dos ediciones a la vez se pisaban
+    const guardado = await Producto.findOne({ _id: { $eq: id } }, 'precio').lean()
+    if (comparable(guardado?.precio) !== comparable(precioAnterior)) throw new AppError(409, MENSAJE_PRECIO_CAMBIADO)
+    producto.$where = { precio: guardado?.precio ?? null }
   }
-  await producto?.set(datos).save({ validateModifiedOnly: true })
+  try {
+    await producto?.set(datos).save({ validateModifiedOnly: true })
+  } catch (err) {
+    if (err instanceof mongoose.Error.DocumentNotFoundError) throw new AppError(409, MENSAJE_PRECIO_CAMBIADO)
+    throw err
+  }
   if (!producto) throw new AppError(404, 'Producto no encontrado')
   return producto
 }

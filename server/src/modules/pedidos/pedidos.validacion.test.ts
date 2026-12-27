@@ -232,7 +232,8 @@ describe('hallazgos del QA en pedidos', () => {
   it('un anticipo mal registrado se puede quitar, salvo desde produccion', async () => {
     const { id } = await pedido()
     await registrarAcuerdo(id, { pago: { monto: 50_000, medio: 'nequi' } })
-    await registrarAcuerdo(id, { pago: null })
+    await expect(registrarAcuerdo(id, { pago: null, pagoAnterior: { monto: 20_000, medio: 'nequi' } })).rejects.toMatchObject({ status: 409 })
+    await registrarAcuerdo(id, { pago: null, pagoAnterior: { monto: 50_000, medio: 'nequi' } })
     expect((await Pedido.findById(id))?.pago).toBeNull()
 
     await Pedido.updateOne({ _id: id }, { estado: 'en_produccion' })

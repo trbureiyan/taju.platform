@@ -98,7 +98,10 @@ const acuerdoSchema = z
       .object({ monto: z.number().int().positive().max(MONTO_MAXIMO), medio: z.enum(MEDIOS_PAGO) })
       .nullable()
       .optional(),
+    // el anticipo que el taller vio al quitarlo
+    pagoAnterior: z.object({ monto: z.number(), medio: z.enum(MEDIOS_PAGO) }).optional(),
   })
+  .refine((v) => v.pago !== null || v.pagoAnterior !== undefined, { message: 'Falta el anticipo que se va a quitar' })
   .refine((v) => v.fechaEntrega !== undefined || v.entrega !== undefined || v.pago !== undefined, {
     message: 'No hay nada que guardar',
   })
@@ -109,11 +112,12 @@ export const registrarAcuerdo = asyncHandler(async (req: Request, res: Response)
     res.status(400).json({ error: 'Acuerdo inválido', detalles: z.flattenError(parsed.error) })
     return
   }
-  const { fechaEntrega, entrega, pago } = parsed.data
+  const { fechaEntrega, entrega, pago, pagoAnterior } = parsed.data
   const pedido = await pedidosService.registrarAcuerdo(req.params.id as string, {
     ...(fechaEntrega !== undefined && { fechaEntrega: fechaEntrega ? new Date(fechaEntrega) : null }),
     ...(entrega && { entrega }),
     ...(pago !== undefined && { pago }),
+    ...(pagoAnterior && { pagoAnterior }),
   })
   res.json(pedido)
 })

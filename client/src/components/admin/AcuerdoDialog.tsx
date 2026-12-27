@@ -107,6 +107,7 @@ function FormularioAcuerdo({
       cuerpo.pago = { monto: montoNuevo, medio }
     } else if (!monto.trim() && pedido.pago) {
       cuerpo.pago = null
+      cuerpo.pagoAnterior = { monto: pedido.pago.monto, medio: pedido.pago.medio }
     }
     if (Object.keys(cuerpo).length === 0) {
       onCerrar()

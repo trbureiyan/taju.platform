@@ -17,7 +17,12 @@ const crearCategoriaSchema = z.object({
   descripcion: z.string().max(500).default(''),
   familia: z.enum(FAMILIAS),
   dimensionesBase: z
-    .array(z.object({ etiqueta: z.string().trim().min(1).max(60), valor: z.number().positive().max(MEDIDA_MAXIMA_CM, MENSAJES_VALIDACION.medidaCategoria) }))
+    .array(z.object({ etiqueta: z.string().trim().min(1).max(60), valor: z
+      .number()
+      .positive()
+      .max(MEDIDA_MAXIMA_CM, MENSAJES_VALIDACION.medidaCategoria)
+      // un decimal como maximo: es lo que acepta un pedido, y con mas la tarjeta siempre se rechazaria
+      .refine((v) => Math.round(v * 10) / 10 === v, MENSAJES_VALIDACION.medidaCategoria) }))
     .max(20)
     .default([]),
 })
