@@ -163,3 +163,91 @@ describe('AdminCatalogoPage: productos antiguos', () => {
     expect(within(fila('Antiguo')).getByRole('button', { name: 'Activar' })).toBeInTheDocument()
   })
 })
+
+describe('AdminCatalogoPage: editar un producto', () => {
+  const topper = {
+    _id: 'p1',
+    nombre: 'Topper dorado',
+    descripcionTecnica: 'Acrílico 3 mm',
+    categoria: toppers,
+    especificacionesTecnicas: { material: 'acrilico' },
+    imagenes: [],
+    precio: { unitario: 45000, escalas: [] },
+    activo: true,
+  } as unknown as Producto
+  const sticker = {
+    ...topper,
+    _id: 'p2',
+    nombre: 'Sticker',
+    categoria: stickers,
+    precio: { unitario: null, escalas: [{ cantidadMinima: 12, precioUnitario: 900 }] },
+  } as unknown as Producto
+
+  beforeEach(() => {
+    vi.mocked(api.get).mockImplementation(async (ruta: string) => (ruta === '/categorias' ? [toppers, stickers] : [topper, sticker]) as never)
+  })
+
+  async function editar(nombre: string) {
+    render(<AdminCatalogoPage />)
+    const fila = await screen.findByRole('listitem', { name: nombre })
+    await userEvent.click(within(fila).getByRole('button', { name: 'Editar' }))
+    return within(screen.getByRole('form', { name: `Editar ${nombre}` }))
+  }
+
+  it('llega con los datos guardados y cambia el precio enviando solo el precio', async () => {
+    vi.mocked(api.patch).mockResolvedValueOnce({ ...topper, categoria: 'cat-toppers', precio: { unitario: 50000, escalas: [] } })
+    const form = await editar('Topper dorado')
+    expect(form.getByLabelText('Nombre')).toHaveValue('Topper dorado')
+    expect(form.getByLabelText('Valor de la especificación')).toHaveValue('acrilico')
+    const precio = form.getByLabelText('Precio unitario (pesos)')
+    expect(precio).toHaveValue('45.000')
+
+    await userEvent.clear(precio)
+    await userEvent.type(precio, '50.000')
+    await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(api.patch).toHaveBeenCalledWith('/productos/p1', { precio: { unitario: 50000, escalas: [] } })
+    // vuelve a la fila, con la categoria intacta y el precio nuevo
+    expect(await screen.findByText(/Toppers \/ Cumpleaños · \$50\.000/)).toBeInTheDocument()
+    expect(within(screen.getByRole('listitem', { name: 'Topper dorado' })).getByRole('button', { name: 'Editar' })).toHaveFocus()
+  })
+
+  it('en superficies edita las escalas', async () => {
+    vi.mocked(api.patch).mockResolvedValueOnce({ ...sticker, categoria: 'cat-stickers' })
+    const form = await editar('Sticker')
+    await userEvent.click(form.getByRole('button', { name: 'Agregar escala' }))
+    await userEvent.type(form.getAllByLabelText('Desde (unidades)')[1], '50')
+    await userEvent.type(form.getAllByLabelText('Precio por unidad (pesos)')[1], '700')
+    await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(api.patch).toHaveBeenCalledWith('/productos/p2', {
+      precio: { unitario: null, escalas: [{ cantidadMinima: 12, precioUnitario: 900 }, { cantidadMinima: 50, precioUnitario: 700 }] },
+    })
+  })
+
+  it('cancelar, o guardar sin tocar nada, no envia peticiones', async () => {
+    let form = await editar('Topper dorado')
+    await userEvent.type(form.getByLabelText('Nombre'), ' nuevo')
+    await userEvent.click(form.getByRole('button', { name: 'Cancelar' }))
+    const fila = screen.getByRole('listitem', { name: 'Topper dorado' })
+
+    await userEvent.click(within(fila).getByRole('button', { name: 'Editar' }))
+    form = within(screen.getByRole('form', { name: 'Editar Topper dorado' }))
+    expect(form.getByLabelText('Nombre')).toHaveValue('Topper dorado')
+    await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(api.patch).not.toHaveBeenCalled()
+    expect(screen.queryByRole('form', { name: 'Editar Topper dorado' })).not.toBeInTheDocument()
+  })
+
+  it('si el servidor rechaza el cambio, muestra el motivo y conserva lo escrito', async () => {
+    vi.mocked(api.patch).mockRejectedValueOnce(new ErrorApi('El nombre necesita al menos 2 caracteres.', 400))
+    const form = await editar('Topper dorado')
+    await userEvent.clear(form.getByLabelText('Nombre'))
+    await userEvent.type(form.getByLabelText('Nombre'), 'x')
+    await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(await form.findByRole('alert')).toHaveTextContent('al menos 2 caracteres')
+    expect(form.getByLabelText('Nombre')).toHaveValue('x')
+  })
+})

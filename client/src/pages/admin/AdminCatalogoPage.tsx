@@ -4,13 +4,10 @@ import type { Categoria, Producto, Familia } from '../../types'
 import { ETIQUETAS_FAMILIA } from '../../types'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
-import { Select } from '../../components/ui/Select'
-import { CamposPrecio } from '../../components/admin/CamposPrecio'
-import { construirPrecio, MINIMO_SUPERFICIES, type EscalaEscrita } from '../../lib/precioAdmin'
+import { FormProducto } from '../../components/admin/FormProducto'
 import { formatearPrecio } from '../../lib/precio'
 
 const FAMILIAS: Familia[] = ['toppers', 'superficies', 'senaletica', 'papeleria']
-const ESCALA_INICIAL: EscalaEscrita[] = [{ desde: String(MINIMO_SUPERFICIES), precio: '' }]
 
 // ──────────────────────────────────────────────────────────────
 // Categorías
@@ -68,135 +65,6 @@ function FormCategoria({ onCreada }: { onCreada: (c: Categoria) => void }) {
 }
 
 // ──────────────────────────────────────────────────────────────
-// Productos
-// ──────────────────────────────────────────────────────────────
-
-function FormProducto({
-  categorias,
-  onCreado,
-}: {
-  categorias: Categoria[]
-  onCreado: (p: Producto) => void
-}) {
-  const [nombre, setNombre] = useState('')
-  const [descripcionTecnica, setDescripcionTecnica] = useState('')
-  const [categoriaId, setCategoriaId] = useState('')
-  // pares libres (material, acabado, ocasion, etc) - el modelo ya los soporta como Map, faltaba la UI para cargarlos
-  const [specs, setSpecs] = useState<{ clave: string; valor: string }[]>([])
-  const [unitario, setUnitario] = useState('')
-  const [escalas, setEscalas] = useState(ESCALA_INICIAL)
-  const [error, setError] = useState<string | null>(null)
-  const [cargando, setCargando] = useState(false)
-  const categoria = categorias.find((c) => c._id === categoriaId)
-
-  function agregarSpec() {
-    setSpecs((prev) => [...prev, { clave: '', valor: '' }])
-  }
-
-  function actualizarSpec(i: number, campo: 'clave' | 'valor', valor: string) {
-    setSpecs((prev) => prev.map((s, idx) => (idx === i ? { ...s, [campo]: valor } : s)))
-  }
-
-  function quitarSpec(i: number) {
-    setSpecs((prev) => prev.filter((_, idx) => idx !== i))
-  }
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault()
-    if (!categoria) { setError('Seleccioná una categoría'); return }
-    const resultado = construirPrecio(categoria.familia, unitario, escalas)
-    if ('error' in resultado) { setError(resultado.error); return }
-    setError(null)
-    setCargando(true)
-    try {
-      // claves vacias se descartan - un renglon a medio llenar no debe mandar basura al Map del backend
-      const especificacionesTecnicas = Object.fromEntries(
-        specs.filter((s) => s.clave.trim()).map((s) => [s.clave.trim(), s.valor.trim()]),
-      )
-      // [!] sin campo de imagenes: el producto se crea con imagenes: [] (ver Producto.ts) y ProductoCard
-      // cae al placeholder hasta que alguien las agregue por otro medio - no hay upload de fotos de producto en admin
-      const creado = await api.post<Producto>('/productos', {
-        nombre,
-        descripcionTecnica,
-        categoria: categoriaId,
-        especificacionesTecnicas,
-        precio: resultado.precio,
-      })
-      setNombre('')
-      setDescripcionTecnica('')
-      setSpecs([])
-      setUnitario('')
-      setEscalas(ESCALA_INICIAL)
-      // el servidor devuelve solo el id de la categoria; la lista necesita su nombre y familia
-      onCreado({ ...creado, categoria })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al crear producto')
-    } finally {
-      setCargando(false)
-    }
-  }
-
-  return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-3 p-4 border border-borde-defecto rounded-tarjeta bg-superficie-elevada">
-      <h3 className="font-medium text-texto-principal">Nuevo producto</h3>
-      <Select label="Categoría" value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)} required>
-        <option value="">— Seleccioná —</option>
-        {categorias.map((c) => (
-          <option key={c._id} value={c._id}>
-            {ETIQUETAS_FAMILIA[c.familia]} / {c.nombre}
-            {c.activo ? '' : ' (oculta)'}
-          </option>
-        ))}
-      </Select>
-      <Input id="producto-nombre" label="Nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} required />
-      <Input
-        label="Descripción técnica"
-        value={descripcionTecnica}
-        onChange={(e) => setDescripcionTecnica(e.target.value)}
-      />
-
-      <div className="flex flex-col gap-2">
-        <label className="text-sm text-texto-secundario">Especificaciones (opcional)</label>
-        {specs.map((s, i) => (
-          <div key={i} className="flex gap-2 items-start">
-            <input
-              placeholder="Clave (ej. ocasion, material)"
-              value={s.clave}
-              onChange={(e) => actualizarSpec(i, 'clave', e.target.value)}
-              className="flex-1 border border-borde-defecto rounded px-3 py-2 text-sm bg-superficie-base text-texto-principal"
-            />
-            <input
-              placeholder="Valor (ej. cumpleanos)"
-              value={s.valor}
-              onChange={(e) => actualizarSpec(i, 'valor', e.target.value)}
-              className="flex-1 border border-borde-defecto rounded px-3 py-2 text-sm bg-superficie-base text-texto-principal"
-            />
-            <button
-              type="button"
-              onClick={() => quitarSpec(i)}
-              aria-label="Quitar especificación"
-              className="text-xs px-3 py-2 rounded border border-borde-defecto text-texto-secundario hover:border-error-borde hover:text-error-texto"
-            >
-              Quitar
-            </button>
-          </div>
-        ))}
-        <Button type="button" variante="secundario" tamano="sm" onClick={agregarSpec} className="self-start">
-          Agregar especificación
-        </Button>
-      </div>
-
-      {categoria && (
-        <CamposPrecio familia={categoria.familia} unitario={unitario} onUnitario={setUnitario} escalas={escalas} onEscalas={setEscalas} />
-      )}
-
-      {error && <p role="alert" className="text-sm text-error-texto">{error}</p>}
-      <Button type="submit" cargando={cargando}>Crear producto</Button>
-    </form>
-  )
-}
-
-// ──────────────────────────────────────────────────────────────
 // Page
 // ──────────────────────────────────────────────────────────────
 
@@ -207,6 +75,15 @@ export function AdminCatalogoPage() {
   const [error, setError] = useState<string | null>(null)
   // error puntual de una fila (activar/desactivar/eliminar), separado del error de carga inicial de arriba
   const [errorFila, setErrorFila] = useState<string | null>(null)
+  // un solo producto abierto a la vez
+  const [editando, setEditando] = useState<string | null>(null)
+  // al cerrar la edicion el foco vuelve a su boton Editar, para seguir con teclado donde se iba
+  const [volverA, setVolverA] = useState<string | null>(null)
+
+  function cerrarEdicion() {
+    setVolverA(editando)
+    setEditando(null)
+  }
 
   useEffect(() => {
     // ambas listas se necesitan de entrada (el form de producto usa las categorias), asi que van en paralelo
@@ -308,7 +185,7 @@ export function AdminCatalogoPage() {
       {/* Productos */}
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-medium text-texto-principal">Productos</h2>
-        <FormProducto categorias={categorias} onCreado={(p) => setProductos((prev) => [...prev, p])} />
+        <FormProducto categorias={categorias} onGuardado={(p) => setProductos((prev) => [...prev, p])} />
 
         {errorFila && (
           <p role="alert" className="text-sm text-error-texto">
@@ -317,10 +194,24 @@ export function AdminCatalogoPage() {
         )}
 
         <ul className="flex flex-col gap-2 mt-2">
-          {productos.map((p) => (
+          {productos.map((p) =>
+            editando === p._id ? (
+              <li key={p._id}>
+                <FormProducto
+                  categorias={categorias}
+                  producto={p}
+                  onGuardado={(guardado) => {
+                    setProductos((prev) => prev.map((x) => (x._id === guardado._id ? guardado : x)))
+                    cerrarEdicion()
+                  }}
+                  onCancelar={cerrarEdicion}
+                />
+              </li>
+            ) : (
             <li
               key={p._id}
-              className="flex items-center justify-between px-4 py-3 border border-borde-defecto rounded-tarjeta bg-superficie-elevada"
+              aria-label={p.nombre}
+              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border border-borde-defecto rounded-tarjeta bg-superficie-elevada"
             >
               <div className="flex flex-col gap-0.5">
                 <span className="text-sm font-medium text-texto-principal">{p.nombre}</span>
@@ -332,6 +223,15 @@ export function AdminCatalogoPage() {
                 </span>
               </div>
               <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variante="secundario"
+                  tamano="sm"
+                  autoFocus={volverA === p._id}
+                  onClick={() => setEditando(p._id)}
+                >
+                  Editar
+                </Button>
                 <button
                   onClick={() => toggleActivo(p._id, p.activo)}
                   className={`text-xs px-3 py-1 rounded-full border transition-colors ${
@@ -350,7 +250,8 @@ export function AdminCatalogoPage() {
                 </button>
               </div>
             </li>
-          ))}
+            ),
+          )}
         </ul>
       </section>
     </div>
