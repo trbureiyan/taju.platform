@@ -165,13 +165,28 @@ describe('cancelar y liberar la reserva van juntos', () => {
 })
 
 describe('tope de pedidos sin confirmar', () => {
-  it('una cuenta no acumula mas de 10 pedidos sin confirmar, y al confirmarse uno vuelve a poder pedir', async () => {
+  async function llenarElTope() {
     const input = await base()
     for (let i = 0; i < 10; i++) await crearPedido({ ...input, descripcion: `Pedido ${i}` })
+    return input
+  }
 
+  it('una cuenta nueva no acumula mas de 10 pedidos sin confirmar, ni cancelando uno gana cupo extra', async () => {
+    const input = await llenarElTope()
     await expect(crearPedido({ ...input, descripcion: 'Uno mas' })).rejects.toMatchObject({ status: 409 })
 
+    const primero = await Pedido.findOne()
+    await cancelarMiPedido(String(primero?._id), input.clienteId)
+    await crearPedido({ ...input, descripcion: 'En el cupo del cancelado' })
+    await expect(crearPedido({ ...input, descripcion: 'Uno mas' })).rejects.toMatchObject({ status: 409 })
+  })
+
+  it('con un pedido ya confirmado por el taller la cuenta deja de tener tope', async () => {
+    const input = await llenarElTope()
     await Pedido.updateOne({}, { estado: 'confirmado' })
-    await expect(crearPedido({ ...input, descripcion: 'Uno mas' })).resolves.toBeDefined()
+
+    for (let i = 0; i < 3; i++) await crearPedido({ ...input, descripcion: `Revendedor ${i}` })
+
+    expect(await Pedido.countDocuments({ estado: 'recibido' })).toBe(12)
   })
 })

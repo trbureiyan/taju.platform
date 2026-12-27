@@ -18,6 +18,8 @@ import {
 
 // lo que el taller aun no ha confirmado: cuenta para el tope por cuenta y el cliente todavia puede cancelarlo
 const ESTADOS_SIN_CONFIRMAR: readonly EstadoPedido[] = ['recibido', 'en_revision']
+// haber llegado aqui exige que el taller hablara con el cliente. 'cancelado' queda fuera: lo logra cualquiera solo
+const ESTADOS_DE_CLIENTE_CONOCIDO: readonly EstadoPedido[] = ['confirmado', 'en_produccion', 'listo_para_entrega', 'entregado']
 
 // ─── Creacion ─────────────────────────────────────────────────────────────────
 
@@ -138,7 +140,13 @@ export async function crearPedido(input: CrearPedidoInput) {
     cliente: { $eq: input.clienteId },
     estado: { $in: ESTADOS_SIN_CONFIRMAR },
   })
-  if (pendientes >= PEDIDOS_PENDIENTES_MAXIMOS) throw new AppError(409, MENSAJE_PEDIDOS_PENDIENTES)
+  if (pendientes >= PEDIDOS_PENDIENTES_MAXIMOS) {
+    const conocido = await Pedido.exists({
+      cliente: { $eq: input.clienteId },
+      estado: { $in: ESTADOS_DE_CLIENTE_CONOCIDO },
+    })
+    if (!conocido) throw new AppError(409, MENSAJE_PEDIDOS_PENDIENTES)
+  }
 
   // [DECISION] las subidas van antes y fuera de la transaccion - una transaccion abierta durante I/O externo
   // arriesga el limite de 60s de Mongo. Tradeoff: el perdedor de una carrera simultanea sube igual sus imagenes;

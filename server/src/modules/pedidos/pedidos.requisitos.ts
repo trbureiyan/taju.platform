@@ -20,10 +20,11 @@ export const MENSAJE_MEDIDA_MAXIMA =
   'La medida admite hasta 1.000 cm. Si necesitas algo más grande, escríbenos por WhatsApp.'
 export const MENSAJE_CANTIDAD_MAXIMA =
   'Desde aquí se piden hasta 10.000 unidades. Para más, escríbenos por WhatsApp.'
-// pedidos sin confirmar que una cuenta puede tener a la vez: cualquiera crea una cuenta, y sin tope una sola llenaba
-// el panel del taller y el cupo de fotos de Cloudinary
+// pedidos sin confirmar que una cuenta NUEVA puede tener a la vez: cualquiera crea una cuenta, y sin tope una sola
+// llenaba el panel del taller y el cupo de fotos de Cloudinary. Con un pedido ya confirmado deja de aplicar: casi
+// toda la clientela son revendedores que piden muchos disenos seguidos y el taller no siempre confirma el mismo dia
 export const PEDIDOS_PENDIENTES_MAXIMOS = 10
-export const MENSAJE_PEDIDOS_PENDIENTES = `Ya tienes ${PEDIDOS_PENDIENTES_MAXIMOS} pedidos esperando confirmación. Escríbenos por WhatsApp y los revisamos contigo antes de recibir más.`
+export const MENSAJE_PEDIDOS_PENDIENTES = `Ya tienes ${PEDIDOS_PENDIENTES_MAXIMOS} pedidos esperando confirmación. Escríbenos por WhatsApp: apenas confirmemos uno podrás seguir pidiendo desde aquí.`
 export const MENSAJE_FECHA_LEJANA =
   'Recibimos pedidos con fecha de hasta un año. Si es para más adelante, escríbenos por WhatsApp.'
 
