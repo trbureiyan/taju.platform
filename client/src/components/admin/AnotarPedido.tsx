@@ -54,15 +54,18 @@ function Chip({ activo, children, ...props }: { activo: boolean; children: React
  * cuando; el estado se deduce. Lo escrito se conserva si se cierra el panel, y tras guardar ofrece confirmar al
  * cliente por WhatsApp o corregir.
  * @prop onGuardado - Recibe el pedido creado o corregido.
+ * @prop onFallo - Recibe el error de un envio rechazado, para que la pagina refresque o se limpie.
  * @prop corregir - Pedido del taller a corregir; abre el panel con sus datos.
  * @prop onTerminarCorreccion - Se llama al cerrar o guardar esa correccion.
  */
 export function AnotarPedido({
   onGuardado,
+  onFallo,
   corregir = null,
   onTerminarCorreccion,
 }: {
   onGuardado: (p: PedidoAdmin) => void
+  onFallo?: (err: unknown) => void
   corregir?: PedidoAdmin | null
   onTerminarCorreccion?: () => void
 }) {
@@ -125,7 +128,7 @@ export function AnotarPedido({
       )}
 
       {editando ? (
-        <Correccion key={editando._id} pedido={editando} onCerrar={cerrarCorreccion} onGuardado={alGuardar} />
+        <Correccion key={editando._id} pedido={editando} onCerrar={cerrarCorreccion} onGuardado={alGuardar} onFallo={onFallo} />
       ) : (
         <Panel
           abierto={abierto}
@@ -136,6 +139,7 @@ export function AnotarPedido({
           onCerrar={() => setAbierto(false)}
           enviar={(a) => api.post<PedidoAdmin>('/pedidos/taller', { ...cuerpoDeAnotacion(a), clave })}
           onGuardado={alGuardar}
+          onFallo={onFallo}
         />
       )}
     </div>
@@ -146,10 +150,12 @@ function Correccion({
   pedido,
   onCerrar,
   onGuardado,
+  onFallo,
 }: {
   pedido: PedidoAdmin
   onCerrar: () => void
   onGuardado: (p: PedidoAdmin) => void
+  onFallo?: (err: unknown) => void
 }) {
   const [valores, setValores] = useState(() => anotacionDe(pedido, hoyEnBogota()))
   return (
@@ -164,6 +170,8 @@ function Correccion({
       onCerrar={onCerrar}
       enviar={(a) => api.patch<PedidoAdmin>(`/pedidos/${pedido._id}/taller`, cuerpoDeAnotacion(a))}
       onGuardado={onGuardado}
+      onFallo={onFallo}
+      conAnticipo={Boolean(pedido.pago)}
     />
   )
 }
@@ -178,6 +186,9 @@ interface PanelProps {
   onCerrar: () => void
   enviar: (a: Anotacion) => Promise<PedidoAdmin>
   onGuardado: (p: PedidoAdmin) => void
+  onFallo?: (err: unknown) => void
+  /** El pedido ya tiene anticipo: aqui se corrige, se quita desde el acuerdo. */
+  conAnticipo?: boolean
 }
 
 function Panel({ abierto, titulo, onCerrar, ...resto }: PanelProps) {
@@ -197,6 +208,8 @@ function Formulario({
   onCerrar,
   enviar,
   onGuardado,
+  onFallo,
+  conAnticipo = false,
   primerCampo,
 }: Omit<PanelProps, 'abierto' | 'titulo'> & { primerCampo: RefObject<HTMLInputElement | null> }) {
   const [contexto, setContexto] = useState(SIN_CONTEXTO)
@@ -229,6 +242,7 @@ function Formulario({
       : []
 
   const faltan = faltantesDeAnotacion(a, fechaPrevia && a.fecha === fechaPrevia ? a.fecha : hoy)
+  if (conAnticipo && !a.abono.trim()) faltan.push({ campo: 'abono', texto: 'el valor del abono ya registrado' })
   const falta = (campo: CampoAnotacion) => (intento ? faltan.some((f) => f.campo === campo) : false)
   const nombres =
     a.responsable && !otroNombre && !contexto.responsables.includes(a.responsable)
@@ -249,6 +263,7 @@ function Formulario({
       onGuardado(await enviar(a))
     } catch (err) {
       setError(mensajeDeError(err, ERROR_GUARDAR))
+      onFallo?.(err)
     } finally {
       setGuardando(false)
     }
@@ -406,7 +421,7 @@ function Formulario({
 
       <div className="flex flex-col gap-3 border-t border-borde-sutil pt-2">
         <div className="flex flex-wrap gap-2">
-          <Chip activo={a.conAbono} onClick={() => poner({ conAbono: !a.conAbono })}>
+          <Chip activo={a.conAbono} disabled={conAnticipo} onClick={() => poner({ conAbono: !a.conAbono })}>
             + Abono
           </Chip>
           <Chip activo={a.domicilio} onClick={() => poner({ domicilio: !a.domicilio })}>
@@ -432,6 +447,7 @@ function Formulario({
             </Select>
           </div>
         )}
+        {conAnticipo && <p className="text-xs text-texto-secundario">Para quitar el abono usa «Registrar acuerdo».</p>}
         {a.domicilio && (
           <Input label="Dirección o barrio" maxLength={200} value={a.direccion} onChange={(e) => poner({ direccion: e.target.value })} />
         )}

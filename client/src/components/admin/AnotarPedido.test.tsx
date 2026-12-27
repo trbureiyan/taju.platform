@@ -131,4 +131,30 @@ describe('AnotarPedido', () => {
     expect(api.post).not.toHaveBeenCalled()
     expect(terminar).toHaveBeenCalled()
   })
+
+  it('avisa a la pagina cuando el servidor rechaza el envio por falta de permiso', async () => {
+    const rechazo = new ErrorApi('sin permiso', 403)
+    vi.mocked(api.post).mockRejectedValueOnce(rechazo)
+    const onFallo = vi.fn()
+    const usuario = userEvent.setup()
+    render(<AnotarPedido onGuardado={vi.fn()} onFallo={onFallo} />)
+    await usuario.click(screen.getByRole('button', { name: 'Anotar pedido' }))
+    await usuario.type(screen.getByLabelText('¿Quién pide?'), 'Marta Rojas')
+    await usuario.type(screen.getByLabelText('Celular'), '3105550142')
+    await usuario.click(screen.getByRole('button', { name: 'Sin fecha aún' }))
+    await usuario.type(screen.getByLabelText('¿Qué quiere?'), '12 toppers{Enter}')
+
+    expect(onFallo).toHaveBeenCalledWith(rechazo)
+  })
+
+  it('al corregir no deja perder en silencio el anticipo ya registrado', async () => {
+    const pedido = anotado({ pago: { monto: 20000, medio: 'nequi', registradoEn: '2026-12-20T15:00:00.000Z' } })
+    const usuario = userEvent.setup()
+    render(<AnotarPedido onGuardado={vi.fn()} corregir={pedido} />)
+
+    expect(screen.getByRole('button', { name: '+ Abono' })).toBeDisabled()
+    await usuario.clear(screen.getByLabelText('Valor del abono'))
+    await usuario.click(screen.getByRole('button', { name: 'Guardar corrección' }))
+    expect(api.patch).not.toHaveBeenCalled()
+  })
 })

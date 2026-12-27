@@ -1,7 +1,8 @@
 import type { MedioPago, MetodoEntrega, OrigenPedido, PedidoAdmin } from '../types'
 import { esDiaConServicio, relojBogota } from './horario'
 import { fechaDeEntrega, codigoPedido } from './pedido'
-import { leerPesos } from './precioAdmin'
+import { leerPesos, MONTO_MAXIMO } from './precioAdmin'
+import { soloVisible } from './texto'
 import { ultimaFechaPermitida } from './fechaDeseada'
 import { normalizarCelular, REGEX_CELULAR } from './requisitos'
 import { partesBogota } from './pedidoAdmin'
@@ -69,12 +70,12 @@ export function faltantesDeAnotacion(a: Anotacion, hoy: string): { campo: CampoA
   const porNumero = escribieronUnNumero(a.quien)
   if (!a.quien.trim()) faltan.push({ campo: 'quien', texto: 'quién pide' })
   else {
-    if (nombre.length < 2) faltan.push({ campo: porNumero ? 'otro' : 'quien', texto: 'el nombre' })
+    if (soloVisible(nombre).length < 2) faltan.push({ campo: porNumero ? 'otro' : 'quien', texto: 'el nombre' })
     if (!REGEX_CELULAR.test(telefono)) {
       faltan.push({ campo: porNumero ? 'quien' : 'otro', texto: 'el celular (10 dígitos)' })
     }
   }
-  if (!a.descripcion.trim()) faltan.push({ campo: 'descripcion', texto: 'qué quiere' })
+  if (!soloVisible(a.descripcion)) faltan.push({ campo: 'descripcion', texto: 'qué quiere' })
   if (a.cuando !== 'sin') {
     if (!a.fecha) faltan.push({ campo: 'fecha', texto: 'para cuándo (o «Sin fecha aún»)' })
     else if (a.fecha < hoy) faltan.push({ campo: 'fecha', texto: 'una fecha que no haya pasado' })
@@ -82,6 +83,8 @@ export function faltantesDeAnotacion(a: Anotacion, hoy: string): { campo: CampoA
   }
   if (a.conAbono && a.abono.trim() && leerPesos(a.abono) === null) {
     faltan.push({ campo: 'abono', texto: 'el abono en pesos, sin decimales' })
+  } else if (a.conAbono && (leerPesos(a.abono) ?? 0) > MONTO_MAXIMO) {
+    faltan.push({ campo: 'abono', texto: 'un abono de hasta $100.000.000' })
   }
   return faltan
 }
@@ -93,10 +96,10 @@ export function cuerpoDeAnotacion(a: Anotacion) {
     ...contactoDe(a),
     descripcion: a.descripcion.trim(),
     fecha: a.cuando === 'sin' ? null : a.fecha,
-    responsable: a.responsable.trim(),
+    responsable: soloVisible(a.responsable) ? a.responsable.trim() : '',
     entrega: {
       metodo: (a.domicilio ? 'domicilio' : 'recoger') as MetodoEntrega,
-      detalle: a.domicilio ? a.direccion.trim() : '',
+      detalle: a.domicilio && soloVisible(a.direccion) ? a.direccion.trim() : '',
     },
     ...(monto !== null && { pago: { monto, medio: a.medio } }),
   }
@@ -105,7 +108,7 @@ export function cuerpoDeAnotacion(a: Anotacion) {
 /** Con que estado va a quedar, dicho antes de guardar: nadie lo elige. Espejo de pedidos.taller.service.ts. */
 export function destinoDeAnotacion(a: Anotacion): string {
   if (a.cuando === 'sin') return 'Entra como «En revisión», en «Sin fecha asignada».'
-  if (a.domicilio && !a.direccion.trim()) return 'Sin dirección entra como «En revisión».'
+  if (a.domicilio && !soloVisible(a.direccion)) return 'Sin dirección entra como «En revisión».'
   return 'Entra al calendario como «Confirmado».'
 }
 

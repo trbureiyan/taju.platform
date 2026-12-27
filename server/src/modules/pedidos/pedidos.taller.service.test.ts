@@ -103,6 +103,13 @@ describe('corregirAnotacion', () => {
     expect(r!.historialEstados.map((h) => h.estadoNuevo)).toEqual(['en_revision', 'confirmado'])
   })
 
+  it('no confirma al corregir un pedido en revision cuyo dia ya paso', async () => {
+    const creado = await anotarPedido(datos({ entrega: { metodo: 'domicilio', detalle: '' } }), 'vencido', TALLER)
+    await Pedido.updateOne({ _id: creado!._id }, { fechaEntrega: new Date('2020-03-02T23:59:00-05:00') })
+    const corregido = await corregirAnotacion(creado!._id.toString(), datos({ fecha: '2020-03-02' }), TALLER)
+    expect(corregido!.estado).toBe('en_revision')
+  })
+
   it('no deja un confirmado sin fecha', async () => {
     const p = await anotarPedido(datos(), crypto.randomUUID(), TALLER)
     await expect(corregirAnotacion(String(p._id), datos({ fecha: null }), TALLER)).rejects.toMatchObject({ status: 409 })

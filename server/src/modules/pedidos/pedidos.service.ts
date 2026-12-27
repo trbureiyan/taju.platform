@@ -10,6 +10,7 @@ import { FLUJO_PEDIDO, type EstadoPedido, type Familia, type MedioPago, type Met
 import { AppError } from '../../lib/errors.js'
 import {
   cantidadMinimaDe,
+  HORAS_QUE_CUENTA_UN_CANCELADO,
   faltantesDeSolicitud,
   limiteDeFecha,
   MENSAJE_PEDIDOS_PENDIENTES,
@@ -98,9 +99,10 @@ interface CrearPedidoInput {
  * @throws AppError(409) si no queda cupo.
  */
 async function exigirCupo(clienteId: string, session: ClientSession | null = null): Promise<void> {
+  const desde = new Date(Date.now() - HORAS_QUE_CUENTA_UN_CANCELADO * 3_600_000)
   const pendientes = await Pedido.countDocuments({
     cliente: { $eq: clienteId },
-    estado: { $in: ESTADOS_SIN_CONFIRMAR },
+    $or: [{ estado: { $in: ESTADOS_SIN_CONFIRMAR } }, { estado: 'cancelado', fechaSolicitud: { $gte: desde } }],
   }).session(session)
   if (pendientes < PEDIDOS_PENDIENTES_MAXIMOS) return
   const conocido = await Pedido.exists({
@@ -342,6 +344,17 @@ const TRANSICIONES: Record<EstadoPedido, readonly EstadoPedido[]> = {
   cancelado: [],
 }
 
+// mismos nombres que ETIQUETAS_ESTADO del cliente
+const NOMBRES_ESTADO: Record<EstadoPedido, string> = {
+  recibido: 'Recibido',
+  en_revision: 'En revisión',
+  confirmado: 'Confirmado',
+  en_produccion: 'En producción',
+  listo_para_entrega: 'Listo para entrega',
+  entregado: 'Entregado',
+  cancelado: 'Cancelado',
+}
+
 const LIMITE_MAXIMO_ADMIN = 100
 const ESTADOS_CERRADOS: readonly EstadoPedido[] = ['entregado', 'cancelado']
 
@@ -379,7 +392,9 @@ export interface CambiosAcuerdo {
   // null es valida: "todavia no sabemos cuando" es un estado legitimo, no un error
   fechaEntrega?: Date | null
   entrega?: { metodo: MetodoEntrega; detalle: string }
-  pago?: { monto: number; medio: MedioPago }
+  pago?: { monto: number; medio: MedioPago } | null
+  // con pago null: solo se quita si sigue siendo este
+  pagoAnterior?: { monto: number; medio: MedioPago }
 }
 
 
@@ -409,6 +424,17 @@ export async function registrarAcuerdo(pedidoId: string, cambios: CambiosAcuerdo
   if (cambios.entrega) pedido.entrega = cambios.entrega
   // el anticipo lleva su propia fecha de registro: la plataforma deja constancia, no mueve dinero
   if (cambios.pago) pedido.pago = { ...cambios.pago, registradoEn: new Date() }
+  else if (cambios.pago === null) {
+    // produccion exigio el anticipo: desde ahi se corrige el monto, pero no se quita
+    if (pedido.estado === 'en_produccion' || pedido.estado === 'listo_para_entrega') {
+      throw new AppError(409, 'Este pedido ya está en producción: el anticipo se puede corregir, pero no quitar.')
+    }
+    const visto = cambios.pagoAnterior
+    if (pedido.pago && visto && (pedido.pago.monto !== visto.monto || pedido.pago.medio !== visto.medio)) {
+      throw new AppError(409, 'El anticipo cambió mientras editabas. Recarga la página para ver el actual.')
+    }
+    pedido.pago = null
+  }
 
   // desde confirmado lo exigido para confirmar tiene que seguir en pie: sin esto un acuerdo posterior
   // podia dejar un pedido en produccion sin fecha o sin direccion. Se lanza antes del save, no queda nada escrito
@@ -471,6 +497,11 @@ export async function cancelarMiPedido(pedidoId: string, clienteId: string) {
     throw new AppError(409, 'Tu pedido ya está confirmado. Escríbenos por WhatsApp y lo revisamos contigo.')
   }
 
+  // con dinero de por medio la cancelacion se habla con el taller
+  if (pedido.pago) {
+    throw new AppError(409, 'Ya registramos tu anticipo. Escríbenos por WhatsApp y lo revisamos contigo.')
+  }
+
   const estadoAnterior = pedido.estado
   pedido.estado = 'cancelado'
   pedido.historialEstados.push({
@@ -518,10 +549,14 @@ export async function updateEstado(
 
   // solo se avanza un paso a la vez o se cancela; nada de saltarse "en_produccion" ni retroceder
   if (!TRANSICIONES[pedido.estado as EstadoPedido].includes(nuevoEstado)) {
-    throw new AppError(409, `Transición inválida: ${pedido.estado} → ${nuevoEstado}`)
+    throw new AppError(409, `Este pedido cambió y ahora está "${NOMBRES_ESTADO[pedido.estado]}". Revisa la fila actualizada.`)
   }
 
   const faltan = faltantesParaAvanzar(pedido, nuevoEstado)
+  // solo al confirmar: un pedido ya confirmado que se vence tiene que seguir editable y avanzar
+  if (nuevoEstado === 'confirmado' && pedido.fechaEntrega && pedido.fechaEntrega < new Date()) {
+    faltan.push('una fecha de entrega que no haya pasado')
+  }
   if (faltan.length > 0) {
     throw new AppError(409, `Antes de pasar a "${nuevoEstado}" falta registrar: ${faltan.join(', ')}.`)
   }

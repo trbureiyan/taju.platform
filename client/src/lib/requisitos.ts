@@ -8,6 +8,7 @@ export const MENSAJE_FALTA_FECHA =
   'Nos falta la fecha en que la necesitas. Sin ese dato no podemos saber si llegamos a producirla.'
 export const MENSAJE_FALTA_REFERENCIA = 'Adjunta una imagen de referencia. Sin verla no podemos cotizar tu pedido.'
 export const MENSAJE_FECHA_SIN_SERVICIO = 'No hacemos entregas los domingos, los festivos ni el 31 de diciembre. Elige otro día.'
+export const MENSAJE_HORA_SIN_SERVICIO = 'A esa hora no entregamos. Elige una hora de la lista.'
 export const MENSAJE_FECHA_PASADA =
   'Esa fecha ya pasó. Elige una a partir de mañana, que es lo mínimo que necesitamos para producir.'
 

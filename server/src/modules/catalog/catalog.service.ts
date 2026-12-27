@@ -1,3 +1,4 @@
+import mongoose from 'mongoose'
 import { Categoria } from '../../models/Categoria.js'
 import { Producto } from '../../models/Producto.js'
 import type { Familia } from '../../types/index.js'
@@ -133,6 +134,18 @@ export async function obtenerProducto(id: string, esAdmin = false) {
   return { ...producto, categoria: categoriaPublica }
 }
 
+const MENSAJE_PRECIO_CAMBIADO =
+  'Alguien cambió el precio mientras editabas. Cancela y vuelve a abrir Editar para ver el actual.'
+
+type PrecioParcial = {
+  unitario?: number | null
+  escalas?: { cantidadMinima?: number | null; precioUnitario?: number | null }[]
+}
+
+// hay documentos antiguos con el precio a medias: lo que falta se lee como vacio en los dos lados
+const comparable = (precio?: PrecioParcial | null) =>
+  JSON.stringify([precio?.unitario ?? null, (precio?.escalas ?? []).map((e) => [e.cantidadMinima ?? null, e.precioUnitario ?? null])])
+
 function validarPrecioPorFamilia(familia: Familia, precio: { unitario?: number | null; escalas?: { cantidadMinima: number; precioUnitario: number }[] }) {
   if (familia === 'superficies') {
     if (!precio.escalas || precio.escalas.length === 0) {
@@ -143,6 +156,8 @@ function validarPrecioPorFamilia(familia: Familia, precio: { unitario?: number |
       throw new AppError(400, 'La cantidad mínima para superficies es de 12 unidades')
     }
   } else {
+    // el minimo para pedir sale de las escalas: en otra familia quedarian frenando pedidos sin verse
+    if (precio.escalas?.length) throw new AppError(400, 'Solo los productos de superficies llevan precio por escalas')
     if (precio.unitario == null) {
       throw new AppError(400, 'Este producto requiere un precio unitario')
     }
@@ -178,6 +193,7 @@ export async function actualizarProducto(
     precio: { unitario?: number | null; escalas?: { cantidadMinima: number; precioUnitario: number }[] }
     activo: boolean
   }>,
+  precioAnterior?: PrecioParcial,
 ) {
   if (datos.precio) {
     const productoActual = await Producto.findOne({ _id: { $eq: id } }).populate('categoria', 'familia').lean()
@@ -186,7 +202,18 @@ export async function actualizarProducto(
   }
   // set + save y no findByIdAndUpdate: corre los validadores del modelo sobre lo que cambia
   const producto = await Producto.findOne({ _id: { $eq: id } })
-  await producto?.set(datos).save({ validateModifiedOnly: true })
+  if (producto && datos.precio && precioAnterior) {
+    // tal como esta guardado: el guardado exige que siga igual, o dos ediciones a la vez se pisaban
+    const guardado = await Producto.findOne({ _id: { $eq: id } }, 'precio').lean()
+    if (comparable(guardado?.precio) !== comparable(precioAnterior)) throw new AppError(409, MENSAJE_PRECIO_CAMBIADO)
+    producto.$where = { precio: guardado?.precio ?? null }
+  }
+  try {
+    await producto?.set(datos).save({ validateModifiedOnly: true })
+  } catch (err) {
+    if (err instanceof mongoose.Error.DocumentNotFoundError) throw new AppError(409, MENSAJE_PRECIO_CAMBIADO)
+    throw err
+  }
   if (!producto) throw new AppError(404, 'Producto no encontrado')
   return producto
 }

@@ -228,6 +228,15 @@ export function AdminCatalogoPage() {
                     cerrarEdicion(p._id)
                   }}
                   onCancelar={() => cerrarEdicion(p._id)}
+                  onConflicto={() =>
+                    // solo se refresca ese producto, y solo si nada lo cambio mientras llegaba la respuesta
+                    void api
+                      .get<Producto[]>('/productos')
+                      .then((frescos) =>
+                        setProductos((prev) => prev.map((x) => (x === p ? (frescos.find((f) => f._id === x._id) ?? x) : x))),
+                      )
+                      .catch(() => undefined)
+                  }
                   onFotos={(imagenes) =>
                     setProductos((prev) => prev.map((x) => (x._id === p._id ? { ...x, imagenes } : x)))
                   }

@@ -4,7 +4,7 @@ import type { MedioPago, MetodoEntrega, PedidoAdmin } from '../../types'
 import { ETIQUETAS_MEDIO_PAGO, MEDIOS_PAGO } from '../../types'
 import { codigoPedido, fechaConHora } from '../../lib/pedido'
 import { ultimaFechaPermitida } from '../../lib/fechaDeseada'
-import { leerPesos } from '../../lib/precioAdmin'
+import { leerPesos, MONTO_MAXIMO } from '../../lib/precioAdmin'
 import { isoDesdePartes, mensajeDeError, partesBogota } from '../../lib/pedidoAdmin'
 import { ANTICIPO_PORCENTAJE } from '../../lib/politicas'
 import { esDiaConServicio, horaEnPalabras, horasParaAcordar } from '../../lib/horario'
@@ -92,18 +92,29 @@ function FormularioAcuerdo({
     const montoNuevo = monto.trim() ? leerPesos(monto) : null
     if (monto.trim() && montoNuevo === null) {
       nuevos.monto = 'Escribe el anticipo en pesos, sin decimales: un monto entero mayor a 0. Por ejemplo, 45.000.'
+    } else if (montoNuevo !== null && montoNuevo > MONTO_MAXIMO) {
+      nuevos.monto = 'El anticipo admite hasta $100.000.000. Revisa que no sobren ceros.'
     }
     setErrores(nuevos)
     if (Object.keys(nuevos).length > 0) return
 
-    const cuerpo: Record<string, unknown> = {
-      entrega: { metodo, detalle: metodo === 'domicilio' ? detalle.trim() : '' },
+    // solo viaja lo que cambio: una pestaña desactualizada no devuelve lo que otra ya guardo
+    const cuerpo: Record<string, unknown> = {}
+    if (metodo !== pedido.entrega.metodo || detalle.trim() !== pedido.entrega.detalle.trim()) {
+      cuerpo.entrega = { metodo, detalle: metodo === 'domicilio' ? detalle.trim() : '' }
     }
     if (cambioFecha && fecha && hora) cuerpo.fechaEntrega = isoDesdePartes(fecha, hora)
     else if (!fecha && !hora && pedido.fechaEntrega) cuerpo.fechaEntrega = null
     // solo se registra un anticipo nuevo o distinto: reenviar el mismo moveria su fecha de registro
     if (montoNuevo !== null && (montoNuevo !== pedido.pago?.monto || medio !== pedido.pago?.medio)) {
       cuerpo.pago = { monto: montoNuevo, medio }
+    } else if (!monto.trim() && pedido.pago) {
+      cuerpo.pago = null
+      cuerpo.pagoAnterior = { monto: pedido.pago.monto, medio: pedido.pago.medio }
+    }
+    if (Object.keys(cuerpo).length === 0) {
+      onCerrar()
+      return
     }
 
     setGuardando(true)

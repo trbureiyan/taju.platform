@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react'
 import { cargarActivos } from '../../lib/listadoPedidos'
 import { codigoPedido, soloHora } from '../../lib/pedido'
 import { AnotarPedido } from '../../components/admin/AnotarPedido'
-import { partesBogota } from '../../lib/pedidoAdmin'
+import { partesBogota, SIN_PERMISO } from '../../lib/pedidoAdmin'
+import { ErrorApi } from '../../lib/api'
 import { fechaEnPalabras } from '../../lib/horario'
 import type { PedidoAdmin } from '../../types'
 import { ETIQUETAS_ESTADO, ETIQUETAS_ORIGEN, CLASES_ESTADO } from '../../types'
@@ -57,6 +58,16 @@ export function AdminCalendarioPage() {
       .finally(() => setCargando(false))
   }, [])
 
+  async function alFallarAnotacion(err: unknown) {
+    if (!(err instanceof ErrorApi)) return
+    if (err.estado === 403) {
+      setPedidos([])
+      setError(SIN_PERMISO)
+    }
+    // la correccion chocó con lo guardado: se traen las filas al dia
+    if (err.estado === 409) await cargarActivos().then(setPedidos).catch(() => {})
+  }
+
   // entregados y cancelados ya no compiten por espacio en el calendario, el taller mira para adelante.
   // el filtro se repite aqui por si el server todavia no conoce ?grupo (cliente y server se publican aparte)
   const activos = pedidos.filter((p) => p.estado !== 'entregado' && p.estado !== 'cancelado')
@@ -68,7 +79,12 @@ export function AdminCalendarioPage() {
     <section>
       <h1 className="text-h2 font-semibold text-texto-principal mb-4">Calendario de entregas</h1>
 
-      <AnotarPedido onGuardado={(p) => setPedidos((prev) => [...prev.filter((x) => x._id !== p._id), p])} />
+      {error !== SIN_PERMISO && (
+        <AnotarPedido
+          onGuardado={(p) => setPedidos((prev) => [...prev.filter((x) => x._id !== p._id), p])}
+          onFallo={alFallarAnotacion}
+        />
+      )}
 
       {cargando && <p className="text-texto-secundario">Cargando pedidos…</p>}
 
@@ -139,7 +155,7 @@ function PedidoCard({ pedido }: { pedido: PedidoAdmin }) {
           {[
             pedido.categoria?.nombre ?? (pedido.origen && ETIQUETAS_ORIGEN[pedido.origen]),
             pedido.cantidad && `${pedido.cantidad} u`,
-            pedido.dimensiones && `${pedido.dimensiones.valor} cm`,
+            pedido.dimensiones && `${pedido.dimensiones.valor.toLocaleString('es-CO')} cm`,
             pedido.responsable && `lo hace ${pedido.responsable}`,
           ]
             .filter(Boolean)

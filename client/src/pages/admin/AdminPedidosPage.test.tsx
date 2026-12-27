@@ -95,7 +95,7 @@ describe('AdminPedidosPage', () => {
       _id: 'abc123',
       estado: 'en_revision',
       contactadoEn: '2026-09-28T15:00:00.000Z',
-      fechaEntrega: '2026-10-05T15:00:00.000Z',
+      fechaEntrega: '2099-10-05T15:00:00.000Z',
     })
     vi.mocked(api.get).mockResolvedValueOnce([listo])
     vi.mocked(api.patch).mockResolvedValueOnce({ ...listo, estado: 'confirmado' })
@@ -128,8 +128,32 @@ describe('AdminPedidosPage', () => {
     )
   })
 
-  it('un rechazo del server se explica en un aviso y la fila no cambia', async () => {
+  it('un rechazo por datos viejos vuelve a leer los pedidos y muestra el estado real', async () => {
+    vi.mocked(api.get)
+      .mockResolvedValueOnce([pedidoAdmin({ _id: 'abc123', estado: 'recibido' })])
+      .mockResolvedValueOnce([])
+    vi.mocked(api.get).mockResolvedValue([pedidoAdmin({ _id: 'abc123', estado: 'cancelado' })])
+    vi.mocked(api.post).mockRejectedValueOnce(new ErrorApi('Este pedido ya está cerrado', 409))
+    renderizar()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Ya le escribí' }))
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Ya le escribí' })).not.toBeInTheDocument())
+  })
+
+  it('sin permiso lo dice y quita los datos de la pantalla', async () => {
     vi.mocked(api.get).mockResolvedValueOnce([pedidoAdmin({ _id: 'abc123', estado: 'recibido' })])
+    vi.mocked(api.post).mockRejectedValueOnce(new ErrorApi('Acceso denegado', 403))
+    renderizar()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Ya le escribí' }))
+
+    expect((await screen.findAllByText(/ya no tiene permiso/)).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('un rechazo del server se explica en un aviso y la fila no cambia', async () => {
+    vi.mocked(api.get).mockResolvedValue([pedidoAdmin({ _id: 'abc123', estado: 'recibido' })])
     vi.mocked(api.post).mockRejectedValueOnce(new ErrorApi('Este pedido ya está cerrado', 409))
     renderizar()
 

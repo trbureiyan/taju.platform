@@ -4,7 +4,17 @@ import * as pedidosService from './pedidos.service.js'
 import * as tallerService from './pedidos.taller.service.js'
 import { ESTADOS_PEDIDO, MEDIOS_PAGO, METODOS_ENTREGA, ORIGENES_TALLER } from '../../types/index.js'
 import { asyncHandler } from '../../lib/errors.js'
+import { soloVisible } from '../../lib/texto.js'
+import { MONTO_MAXIMO } from '../../lib/validacion.js'
 import { CANTIDAD_MAXIMA, MEDIDA_MAXIMA_CM, MENSAJE_CANTIDAD_MAXIMA, MENSAJE_MEDIDA_MAXIMA } from './pedidos.requisitos.js'
+
+// vacio tambien es lo que solo tiene caracteres invisibles
+const textoObligatorio = (mensaje: string) => z.string().trim().refine((t) => soloVisible(t).length > 0, mensaje)
+const direccion = z.string().trim().transform((t) => (soloVisible(t) ? t : ''))
+
+// Number() tambien lee "0x10" y "1e3": solo pasan digitos, y en la medida hasta un decimal (un milimetro)
+const numeroEscrito = (patron: RegExp) =>
+  z.preprocess((v) => (typeof v === 'string' && !patron.test(v.trim()) ? Number.NaN : v), z.coerce.number())
 
 // ─── Cliente ──────────────────────────────────────────────────────────────────
 
@@ -15,19 +25,17 @@ const booleanoTexto = z.enum(['true', 'false']).transform((v) => v === 'true')
 const crearPedidoSchema = z.object({
   productoId: z.string().min(1, 'Producto requerido'),
   categoriaId: z.string().min(1, 'Categoría requerida'),
-  descripcion: z
-    .string()
-    .trim()
-    .min(1, 'Cuéntanos qué necesitas. Con eso podemos cotizarlo.')
+  descripcion: textoObligatorio('Cuéntanos qué necesitas. Con eso podemos cotizarlo.')
     .max(500, 'La descripción admite hasta 500 caracteres. Deja lo esencial y el resto lo hablamos por WhatsApp.'),
-  dimensionValor: z.coerce
-    .number()
-    .positive('El valor de dimensión debe ser mayor a 0')
-    .max(MEDIDA_MAXIMA_CM, MENSAJE_MEDIDA_MAXIMA),
+  dimensionValor: numeroEscrito(/^\d+(\.\d)?$/).pipe(
+    z.number().positive('El valor de dimensión debe ser mayor a 0').max(MEDIDA_MAXIMA_CM, MENSAJE_MEDIDA_MAXIMA),
+  ),
   esDimensionPersonalizada: booleanoTexto,
-  cantidad: z.coerce.number().int().min(1, 'La cantidad mínima es 1').max(CANTIDAD_MAXIMA, MENSAJE_CANTIDAD_MAXIMA),
-  colores: z.string().trim().min(1, 'Indica los colores que quieres').max(200, 'Los colores admiten hasta 200 caracteres.'),
-  materiales: z.string().trim().min(1, 'Indica el material o para qué lo usarás').max(200, 'El material admite hasta 200 caracteres.'),
+  cantidad: numeroEscrito(/^\d+$/).pipe(
+    z.number().int().min(1, 'La cantidad mínima es 1').max(CANTIDAD_MAXIMA, MENSAJE_CANTIDAD_MAXIMA),
+  ),
+  colores: textoObligatorio('Indica los colores que quieres').max(200, 'Los colores admiten hasta 200 caracteres.'),
+  materiales: textoObligatorio('Indica el material o para qué lo usarás').max(200, 'El material admite hasta 200 caracteres.'),
   telefono: z
     .string()
     .trim()
@@ -35,10 +43,8 @@ const crearPedidoSchema = z.object({
   entregaMetodo: z.enum(METODOS_ENTREGA, {
     error: 'No sabemos cómo quieres recibir tu pedido. Elige si lo vas a recoger en el taller o te lo llevamos a domicilio.',
   }),
-  entregaDetalle: z
-    .string()
-    .trim()
-    .max(200, 'La dirección admite hasta 200 caracteres. Deja la calle, el número y el barrio; el resto lo hablamos por WhatsApp.')
+  entregaDetalle: direccion
+    .pipe(z.string().max(200, 'La dirección admite hasta 200 caracteres. Deja la calle, el número y el barrio; el resto lo hablamos por WhatsApp.'))
     .default(''),
   // nullable a proposito: la exigencia de fecha la decide pedidos.requisitos.ts segun la familia
   fechaDeseada: z.string().datetime({ offset: true }).nullable().default(null),
@@ -86,10 +92,17 @@ const acuerdoSchema = z
     // nullable: el taller puede borrar la fecha acordada si el cliente la mueve
     fechaEntrega: z.string().datetime({ offset: true }).nullable().optional(),
     entrega: z
-      .object({ metodo: z.enum(METODOS_ENTREGA), detalle: z.string().trim().max(200).default('') })
+      .object({ metodo: z.enum(METODOS_ENTREGA), detalle: direccion.pipe(z.string().max(200)).default('') })
       .optional(),
-    pago: z.object({ monto: z.number().int().positive(), medio: z.enum(MEDIOS_PAGO) }).optional(),
+    // null quita un anticipo mal registrado
+    pago: z
+      .object({ monto: z.number().int().positive().max(MONTO_MAXIMO), medio: z.enum(MEDIOS_PAGO) })
+      .nullable()
+      .optional(),
+    // el anticipo que el taller vio al quitarlo
+    pagoAnterior: z.object({ monto: z.number(), medio: z.enum(MEDIOS_PAGO) }).optional(),
   })
+  .refine((v) => v.pago !== null || v.pagoAnterior !== undefined, { message: 'Falta el anticipo que se va a quitar' })
   .refine((v) => v.fechaEntrega !== undefined || v.entrega !== undefined || v.pago !== undefined, {
     message: 'No hay nada que guardar',
   })
@@ -100,11 +113,12 @@ export const registrarAcuerdo = asyncHandler(async (req: Request, res: Response)
     res.status(400).json({ error: 'Acuerdo inválido', detalles: z.flattenError(parsed.error) })
     return
   }
-  const { fechaEntrega, entrega, pago } = parsed.data
+  const { fechaEntrega, entrega, pago, pagoAnterior } = parsed.data
   const pedido = await pedidosService.registrarAcuerdo(req.params.id as string, {
     ...(fechaEntrega !== undefined && { fechaEntrega: fechaEntrega ? new Date(fechaEntrega) : null }),
     ...(entrega && { entrega }),
-    ...(pago && { pago }),
+    ...(pago !== undefined && { pago }),
+    ...(pagoAnterior && { pagoAnterior }),
   })
   res.json(pedido)
 })
@@ -164,14 +178,14 @@ export const actualizarEstado = asyncHandler(async (req: Request, res: Response)
 
 const datosTallerSchema = z.object({
   origen: z.enum(ORIGENES_TALLER),
-  nombre: z.string().trim().min(2, 'Escribe quién pide').max(120),
+  nombre: z.string().trim().refine((t) => soloVisible(t).length >= 2, 'Escribe quién pide').max(120),
   telefono: z.string().trim().regex(/^3\d{9}$/, 'El celular tiene 10 dígitos y empieza en 3.'),
-  descripcion: z.string().trim().min(1, 'Escribe qué quiere').max(500),
+  descripcion: textoObligatorio('Escribe qué quiere').max(500),
   // solo el dia: la hora, si se acuerda, se registra despues con el acuerdo
   fecha: z.iso.date().nullable(),
-  responsable: z.string().trim().max(60).default(''),
-  entrega: z.object({ metodo: z.enum(METODOS_ENTREGA), detalle: z.string().trim().max(200).default('') }),
-  pago: z.object({ monto: z.number().int().positive(), medio: z.enum(MEDIOS_PAGO) }).optional(),
+  responsable: direccion.pipe(z.string().max(60)).default(''),
+  entrega: z.object({ metodo: z.enum(METODOS_ENTREGA), detalle: direccion.pipe(z.string().max(200)).default('') }),
+  pago: z.object({ monto: z.number().int().positive().max(MONTO_MAXIMO), medio: z.enum(MEDIOS_PAGO) }).optional(),
 })
 
 // clave: la genera el formulario una vez por pedido; un reintento o un doble Enter la repiten

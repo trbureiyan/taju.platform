@@ -39,8 +39,9 @@ function exigirFechaValida(fecha: string): void {
   if (instante >= limiteDeFecha(ahora)) throw new AppError(400, 'La fecha acordada no puede pasar de un año.')
 }
 
+// como en updateEstado: no se confirma con una entrega que ya paso
 const listoParaConfirmar = (p: Pick<IPedido, 'contactadoEn' | 'fechaEntrega' | 'entrega' | 'pago'>) =>
-  faltantesParaAvanzar(p, 'confirmado').length === 0
+  faltantesParaAvanzar(p, 'confirmado').length === 0 && !(p.fechaEntrega && p.fechaEntrega < new Date())
 
 const conCliente = (id: Types.ObjectId) => Pedido.findById(id).populate('cliente', 'email')
 

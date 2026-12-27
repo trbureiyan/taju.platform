@@ -54,7 +54,7 @@ export function CalendarioMes({ valor, onCambio, ahora }: CalendarioMesProps) {
         <button type="button" aria-label="Mes anterior" disabled={vista <= mesMinimo} onClick={() => setVista(vista - 1)} className={BOTON_NAV}>
           <ChevronLeft aria-hidden="true" size={20} />
         </button>
-        <p id={idTitulo} aria-live="polite" className="text-base font-medium capitalize text-texto-principal">
+        <p id={idTitulo} aria-live="polite" className="text-base font-medium first-letter:uppercase text-texto-principal">
           {titulo}
         </p>
         <button type="button" aria-label="Mes siguiente" disabled={vista >= mesDe(maximo)} onClick={() => setVista(vista + 1)} className={BOTON_NAV}>
