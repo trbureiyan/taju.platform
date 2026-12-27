@@ -42,11 +42,13 @@ interface Campos {
 
 // al editar solo viaja lo que cambio: si dos personas del taller tocan el mismo producto, guardar el nombre
 // no devuelve el precio al valor viejo
-function cambios(original: Producto, campos: Campos): Partial<Campos> {
+// se compara con lo que el formulario mostro al abrir, armado igual que lo que se envia: un campo nulo o con
+// espacios que nadie toco no cuenta como cambio
+function cambios(original: Producto, inicial: Omit<Campos, 'precio'>, campos: Campos): Partial<Campos> {
   const resultado: Partial<Campos> = {}
-  if (campos.nombre.trim() !== original.nombre) resultado.nombre = campos.nombre
-  if (campos.descripcionTecnica !== original.descripcionTecnica) resultado.descripcionTecnica = campos.descripcionTecnica
-  if (JSON.stringify(campos.especificacionesTecnicas) !== JSON.stringify(original.especificacionesTecnicas)) {
+  if (campos.nombre !== inicial.nombre) resultado.nombre = campos.nombre
+  if (campos.descripcionTecnica !== inicial.descripcionTecnica) resultado.descripcionTecnica = campos.descripcionTecnica
+  if (JSON.stringify(campos.especificacionesTecnicas) !== JSON.stringify(inicial.especificacionesTecnicas)) {
     resultado.especificacionesTecnicas = campos.especificacionesTecnicas
   }
   if (campos.precio && precioComparable(campos.precio) !== precioComparable(completo(original.precio))) {
@@ -54,6 +56,10 @@ function cambios(original: Producto, campos: Campos): Partial<Campos> {
   }
   return resultado
 }
+
+// claves vacias se descartan - un renglon a medio llenar no debe mandar basura al Map del backend
+const especificaciones = (specs: { clave: string; valor: string }[]) =>
+  Object.fromEntries(specs.filter((s) => s.clave.trim()).map((s) => [s.clave.trim(), s.valor.trim()]))
 
 interface FormProductoProps {
   categorias: Categoria[]
@@ -78,6 +84,7 @@ export function FormProducto({ categorias, producto, onGuardado, onCancelar, onF
   const [specs, setSpecs] = useState<{ clave: string; valor: string }[]>(() =>
     Object.entries(producto?.especificacionesTecnicas ?? {}).map(([clave, valor]) => ({ clave, valor })),
   )
+  const [inicial] = useState(() => ({ nombre, descripcionTecnica, especificacionesTecnicas: especificaciones(specs) }))
   const [precioInicial] = useState(() => {
     const { unitario, escalas } = completo(producto?.precio)
     return { unitario: unitario != null ? escrito(unitario) : '', escalas: escalasEscritas({ unitario, escalas }) }
@@ -109,14 +116,11 @@ export function FormProducto({ categorias, producto, onGuardado, onCancelar, onF
     const resultado = precioTocado ? construirPrecio(categoria.familia, unitario, escalas) : null
     if (resultado && 'error' in resultado) { setError(resultado.error); return }
     setError(null)
-    // claves vacias se descartan - un renglon a medio llenar no debe mandar basura al Map del backend
-    const especificacionesTecnicas = Object.fromEntries(
-      specs.filter((s) => s.clave.trim()).map((s) => [s.clave.trim(), s.valor.trim()]),
-    )
+    const especificacionesTecnicas = especificaciones(specs)
     const campos = { nombre, descripcionTecnica, especificacionesTecnicas, precio: resultado?.precio }
 
     if (producto) {
-      const cambiados = cambios(producto, campos)
+      const cambiados = cambios(producto, inicial, campos)
       if (Object.keys(cambiados).length === 0) { onCancelar?.(); return }
       setCargando(true)
       try {

@@ -75,18 +75,16 @@ export function AdminCatalogoPage() {
   const [error, setError] = useState<string | null>(null)
   // error puntual de una fila (activar/desactivar/eliminar), separado del error de carga inicial de arriba
   const [errorFila, setErrorFila] = useState<string | null>(null)
-  // un solo producto abierto a la vez
-  const [editando, setEditando] = useState<string | null>(null)
-  // al cerrar la edicion el foco vuelve a su boton Editar, para seguir con teclado donde se iba
-  const [volverA, setVolverA] = useState<string | null>(null)
+  // un solo producto abierto a la vez. volverA: al cerrar, el foco vuelve a su boton Editar
+  const [edicion, setEdicion] = useState<{ abierta: string | null; volverA: string | null }>({ abierta: null, volverA: null })
 
   // tras crear se ofrece subir las fotos, sin abrir nada solo: quien carga varios productos seguidos no se mueve
   const [recienCreado, setRecienCreado] = useState<Producto | null>(null)
 
-  function cerrarEdicion() {
-    setVolverA(editando)
-    setEditando(null)
-  }
+  const abrirEdicion = (id: string) => setEdicion({ abierta: id, volverA: null })
+
+  // solo cierra la edicion que lo pide: un guardado que termina tarde no descarta el borrador de otro producto
+  const cerrarEdicion = (id: string) => setEdicion((e) => (e.abierta === id ? { abierta: null, volverA: id } : e))
 
   useEffect(() => {
     // ambas listas se necesitan de entrada (el form de producto usa las categorias), asi que van en paralelo
@@ -203,7 +201,7 @@ export function AdminCatalogoPage() {
               variante="secundario"
               tamano="sm"
               onClick={() => {
-                setEditando(recienCreado._id)
+                abrirEdicion(recienCreado._id)
                 setRecienCreado(null)
               }}
             >
@@ -220,16 +218,16 @@ export function AdminCatalogoPage() {
 
         <ul className="flex flex-col gap-2 mt-2">
           {productos.map((p) =>
-            editando === p._id ? (
+            edicion.abierta === p._id ? (
               <li key={p._id}>
                 <FormProducto
                   categorias={categorias}
                   producto={p}
                   onGuardado={(guardado) => {
                     setProductos((prev) => prev.map((x) => (x._id === guardado._id ? guardado : x)))
-                    cerrarEdicion()
+                    cerrarEdicion(p._id)
                   }}
-                  onCancelar={cerrarEdicion}
+                  onCancelar={() => cerrarEdicion(p._id)}
                   onFotos={(imagenes) =>
                     setProductos((prev) => prev.map((x) => (x._id === p._id ? { ...x, imagenes } : x)))
                   }
@@ -259,8 +257,8 @@ export function AdminCatalogoPage() {
                   type="button"
                   variante="secundario"
                   tamano="sm"
-                  autoFocus={volverA === p._id}
-                  onClick={() => setEditando(p._id)}
+                  autoFocus={edicion.volverA === p._id}
+                  onClick={() => abrirEdicion(p._id)}
                 >
                   Editar
                 </Button>
