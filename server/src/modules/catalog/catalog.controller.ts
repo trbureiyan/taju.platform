@@ -110,7 +110,7 @@ const especificacionesSchema = z
 const crearProductoSchema = z.object({
   nombre: nombreObligatorio,
   descripcionTecnica: z.string().max(1000).default(''),
-  categoria: z.string().min(1),
+  categoria: z.string().regex(/^[a-f\d]{24}$/i),
   imagenes: z.array(z.string()).default([]),
   especificacionesTecnicas: especificacionesSchema.default({}),
   precio: precioSchema.default({ unitario: null, escalas: [] }),
@@ -134,7 +134,8 @@ const actualizarProductoSchema = z
 export const listarProductos = asyncHandler(async (req: Request, res: Response) => {
   const familia = req.query.familia as Familia | undefined
   const rawCategoria = req.query.categoria
-  if (rawCategoria !== undefined && typeof rawCategoria !== 'string') {
+  // un id mal formado llegaba hasta Mongoose y la lista de administrador respondia 500
+  if (rawCategoria !== undefined && (typeof rawCategoria !== 'string' || !/^([a-f\d]{24})?$/i.test(rawCategoria))) {
     res.status(400).json({ error: 'Formato de categoría inválido' })
     return
   }
