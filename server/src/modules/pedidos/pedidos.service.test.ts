@@ -465,13 +465,13 @@ describe('crearPedido', () => {
       expect(subirImagen).not.toHaveBeenCalled()
     })
 
-    it('acepta un domingo: el servidor no rechaza dias sin servicio', async () => {
+    it('rechaza un domingo sin crear el pedido', async () => {
       const { input } = await pedidoBase()
       // primer domingo a partir de dentro de 30 dias: siempre futuro, sin fecha fija que caduque
       const domingo = fechaFutura()
       while (domingo.getUTCDay() !== 0) domingo.setUTCDate(domingo.getUTCDate() + 1)
-      const pedido = await crearPedido({ ...input, fechaDeseada: domingo })
-      expect(pedido.fechaDeseada!.toISOString()).toBe(domingo.toISOString())
+      await expect(crearPedido({ ...input, fechaDeseada: domingo })).rejects.toThrow(/No hacemos entregas los domingos/)
+      expect(await Pedido.countDocuments()).toBe(0)
     })
   })
 })

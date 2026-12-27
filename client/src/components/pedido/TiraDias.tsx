@@ -76,7 +76,7 @@ export function TiraDias({ valor, onCambio, ahora, error }: TiraDiasProps) {
         })}
       </div>
       {/* texto fijo de la tabla actual: revisarlo si cambian HORARIO_SEMANAL o CIERRES_ADICIONALES (lib/politicas.ts) */}
-      <p className="text-xs text-texto-secundario">No hay servicio los domingos ni los lunes festivos.</p>
+      <p className="text-xs text-texto-secundario">No hay servicio los domingos, los festivos ni el 31 de diciembre.</p>
       <button
         type="button"
         aria-expanded={calendario}
