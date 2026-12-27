@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import * as catalogController from './catalog.controller.js'
 import { attachUsuarioOpcional, requireAuth } from '../../middleware/auth.js'
-import { requireRol } from '../../middleware/rbac.js'
+import { soloAdmin } from '../../middleware/rbac.js'
 
 // 300 por IP en 15 min (#122): una visita gasta dos o tres peticiones, asi que sobra para un taller detras de una
 // sola conexion y frena un script que quiera saturar el servidor. Definido en este archivo, igual que en pedidos,
@@ -32,8 +32,8 @@ export function crearCategoriasRouter({ max = 300, skip = () => process.env.NODE
   // mismo patron de permisos que catalog.routes.ts: lectura abierta (admin ve inactivas), escritura solo admin
   router.get('/', limiteCategorias, attachUsuarioOpcional, catalogController.listarCategorias)
   router.get('/:id', limiteCategorias, attachUsuarioOpcional, catalogController.obtenerCategoria)
-  router.post('/', limiteCategorias, requireAuth, requireRol('administrador'), catalogController.crearCategoria)
-  router.patch('/:id', limiteCategorias, requireAuth, requireRol('administrador'), catalogController.actualizarCategoria)
+  router.post('/', limiteCategorias, requireAuth, ...soloAdmin, catalogController.crearCategoria)
+  router.patch('/:id', limiteCategorias, requireAuth, ...soloAdmin, catalogController.actualizarCategoria)
 
   return router
 }
