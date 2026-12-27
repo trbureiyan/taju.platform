@@ -252,6 +252,17 @@ describe('crearPedido', () => {
     expect(pedido.imagenesReferencia[0].url).toMatch(/^https:\/\/res\.cloudinary\.test\//)
   })
 
+  // sin el public_id no se puede borrar la foto despues (#141)
+  it('guarda el public_id de Cloudinary de cada referencia', async () => {
+    const { input } = await pedidoBase()
+    const archivo = { originalname: 'ref.jpg', size: 10, buffer: Buffer.from([0xff, 0xd8, 0xff]), mimetype: 'image/jpeg' }
+
+    const pedido = await crearPedido({ ...input, archivos: [archivo as Express.Multer.File] })
+
+    const guardado = await Pedido.findById(pedido._id).lean()
+    expect(guardado?.imagenesReferencia[0].publicId).toBe('taju/pedidos/ref')
+  })
+
   it('guarda el tipo real de cada referencia: PNG y WebP no se anotan como JPEG', async () => {
     const { input } = await pedidoBase()
     const png = { originalname: 'ref.png', size: 10, buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47]), mimetype: 'image/png' }
