@@ -120,7 +120,7 @@ export async function crearPedido(input: CrearPedidoInput) {
     throw new AppError(401, 'No encontramos tu cuenta. Vuelve a ingresar e inténtalo de nuevo.')
   }
 
-  const clave = claveIdempotencia(input)
+  const clave = claveIdempotencia({ ...input, esDimensionPersonalizada })
 
   // chequeo barato fuera de la transaccion: corta el reintento secuencial antes de gastar subidas a Cloudinary.
   // no es la garantia - dos requests simultaneos pasan este punto juntos, eso lo resuelve la transaccion de abajo

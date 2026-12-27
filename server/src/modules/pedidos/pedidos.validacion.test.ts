@@ -52,6 +52,13 @@ describe('datos de un pedido nuevo', () => {
     expect(res.body.dimensiones.esDimensionPersonalizada).toBe(true)
   })
 
+  it('una medida fuera de catalogo enviada dos veces es el mismo pedido, marque lo que marque el envio', async () => {
+    const input = { ...(await base()), dimensionValor: 999 }
+    await crearPedido(input)
+
+    await expect(crearPedido({ ...input, esDimensionPersonalizada: true })).rejects.toMatchObject({ status: 409 })
+  })
+
   it.each([
     ['descripcion', '    '],
     ['colores', '  '],
