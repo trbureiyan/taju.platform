@@ -28,9 +28,9 @@ export class ImagenRechazadaError extends AppError {
  * re-codificada a 2000 px como maximo, no el archivo original. Que eso elimine bytes pegados al final del archivo
  * no esta documentado; se comprueba a mano (plan imagenes-limites-seguros, accion manual 3).
  * @param buffer - Contenido binario de la imagen, ya validado por upload.ts.
- * @returns URL segura (https) y public_id de la imagen alojada. El public_id se
- *          guarda solo en memoria del caller para poder borrar la imagen si el
- *          pedido asociado nunca se confirma (ver crearPedido).
+ * @returns URL segura (https) y public_id de la imagen alojada. El public_id sirve
+ *          para borrar la imagen si el pedido nunca se confirma y queda guardado
+ *          en el pedido para poder borrarla despues (ver crearPedido).
  * @throws ImagenRechazadaError si Cloudinary responde 400; cualquier otro fallo se propaga tal cual.
  */
 export function subirImagen(buffer: Buffer): Promise<ImagenSubida> {
