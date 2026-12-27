@@ -12,6 +12,11 @@ export const MENSAJE_FALTA_FECHA =
   'Nos falta la fecha en que la necesitas. Sin ese dato no podemos saber si llegamos a producirla.'
 export const MENSAJE_FALTA_REFERENCIA = 'Adjunta una imagen de referencia. Sin verla no podemos cotizar tu pedido.'
 export const MENSAJE_FECHA_SIN_SERVICIO = 'No hacemos entregas los domingos, los festivos ni el 31 de diciembre. Elige otro día.'
+// horas de entrega (apertura y ultima hora) de lunes a viernes y del sabado; espejo de HORARIO_SEMANAL y
+// MARGEN_ULTIMA_ENTREGA_HORAS en client/src/lib/politicas.ts
+const HORAS_SEMANA = { desde: 8, hasta: 17 }
+const HORAS_SABADO = { desde: 8, hasta: 15 }
+export const MENSAJE_HORA_SIN_SERVICIO = 'A esa hora no entregamos. Elige una hora de la lista.'
 export const MENSAJE_FECHA_PASADA =
   'Esa fecha ya pasó. Elige una a partir de mañana, que es lo mínimo que necesitamos para producir.'
 
@@ -26,7 +31,9 @@ export const MENSAJE_CANTIDAD_MAXIMA =
 // llenaba el panel del taller y el cupo de fotos de Cloudinary. Con un pedido ya confirmado deja de aplicar: casi
 // toda la clientela son revendedores que piden muchos disenos seguidos y el taller no siempre confirma el mismo dia
 export const PEDIDOS_PENDIENTES_MAXIMOS = 10
-export const MENSAJE_PEDIDOS_PENDIENTES = `Ya tienes ${PEDIDOS_PENDIENTES_MAXIMOS} pedidos esperando confirmación. Escríbenos por WhatsApp: apenas confirmemos uno podrás seguir pidiendo desde aquí.`
+// un cancelado sigue contando este tiempo: sin esto crear y cancelar en bucle se saltaba el tope
+export const HORAS_QUE_CUENTA_UN_CANCELADO = 24
+export const MENSAJE_PEDIDOS_PENDIENTES = `Llegaste al límite de ${PEDIDOS_PENDIENTES_MAXIMOS} pedidos sin confirmar. Escríbenos por WhatsApp: apenas confirmemos uno podrás seguir pidiendo desde aquí.`
 export const MENSAJE_FECHA_LEJANA =
   'Recibimos pedidos con fecha de hasta un año. Si es para más adelante, escríbenos por WhatsApp.'
 
@@ -61,6 +68,13 @@ export function inicioDelDiaEnBogota(ahora: Date): Date {
   return new Date(Math.floor((ahora.getTime() - DESFASE_BOGOTA_MS) / DIA_MS) * DIA_MS + DESFASE_BOGOTA_MS)
 }
 
+function esHoraDeEntrega(instante: Date): boolean {
+  const local = new Date(instante.getTime() - DESFASE_BOGOTA_MS)
+  const horas = local.getUTCDay() === 6 ? HORAS_SABADO : HORAS_SEMANA
+  const minutos = local.getUTCHours() * 60 + local.getUTCMinutes()
+  return minutos >= horas.desde * 60 && minutos <= horas.hasta * 60
+}
+
 interface DatosDeSolicitud {
   familia: Familia
   fechaDeseada: Date | null
@@ -82,9 +96,11 @@ export function faltantesDeSolicitud(datos: DatosDeSolicitud): string[] {
   }
   if (datos.fechaDeseada) {
     const ahora = datos.ahora ?? new Date()
-    if (datos.fechaDeseada < inicioDelDiaEnBogota(ahora)) faltan.push(MENSAJE_FECHA_PASADA)
+    // desde mañana: el taller no produce para el mismo dia
+    if (datos.fechaDeseada < new Date(inicioDelDiaEnBogota(ahora).getTime() + DIA_MS)) faltan.push(MENSAJE_FECHA_PASADA)
     else if (datos.fechaDeseada >= limiteDeFecha(ahora)) faltan.push(MENSAJE_FECHA_LEJANA)
     else if (esDiaSinServicio(datos.fechaDeseada)) faltan.push(MENSAJE_FECHA_SIN_SERVICIO)
+    else if (!esHoraDeEntrega(datos.fechaDeseada)) faltan.push(MENSAJE_HORA_SIN_SERVICIO)
   }
   if (datos.cantidad < datos.cantidadMinima) faltan.push(mensajeCantidadMinima(datos.cantidadMinima))
   return faltan

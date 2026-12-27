@@ -59,7 +59,6 @@ describe('AcuerdoDialog', () => {
 
     await waitFor(() => expect(onGuardado).toHaveBeenCalledWith(actualizado))
     expect(patchMock).toHaveBeenCalledWith('/pedidos/abc123/acuerdo', {
-      entrega: { metodo: 'recoger', detalle: '' },
       fechaEntrega: '2026-12-14T15:00:00.000Z',
       pago: { monto: 50000, medio: 'bancolombia' },
     })
@@ -147,16 +146,38 @@ describe('AcuerdoDialog', () => {
       }),
     )
 
+    await userEvent.type(screen.getByLabelText('Dirección de entrega'), ' # 2')
     await guardar()
 
     await waitFor(() => expect(patchMock).toHaveBeenCalled())
-    expect(patchMock.mock.calls[0][1]).toEqual({ entrega: { metodo: 'domicilio', detalle: 'Cra 5' } })
+    expect(patchMock.mock.calls[0][1]).toEqual({ entrega: { metodo: 'domicilio', detalle: 'Cra 5 # 2' } })
+  })
+
+  it('sin cambios cierra sin llamar al server: una pestaña vieja no pisa nada', async () => {
+    const { onCerrar } = renderizar(pedidoAdmin({ entrega: { metodo: 'domicilio', detalle: 'Cra 5' } }))
+
+    await guardar()
+
+    expect(patchMock).not.toHaveBeenCalled()
+    expect(onCerrar).toHaveBeenCalled()
+  })
+
+  it('vaciar el anticipo lo quita', async () => {
+    patchMock.mockResolvedValueOnce(pedidoAdmin({}))
+    renderizar(pedidoAdmin({ pago: { monto: 50000, medio: 'nequi', registradoEn: '2026-09-29T15:00:00.000Z' } }))
+
+    await userEvent.clear(screen.getByLabelText('Anticipo recibido'))
+    await guardar()
+
+    await waitFor(() => expect(patchMock).toHaveBeenCalled())
+    expect(patchMock.mock.calls[0][1]).toEqual({ pago: null })
   })
 
   it('si el server rechaza, avisa con el motivo y deja el dialogo abierto', async () => {
     patchMock.mockRejectedValueOnce(new ErrorApi('Este pedido ya está cerrado y no admite cambios', 409))
     const { onCerrar } = renderizar(pedidoAdmin({}))
 
+    await userEvent.type(screen.getByLabelText('Anticipo recibido'), '1000')
     await guardar()
 
     expect(await screen.findByText(/ya está cerrado y no admite cambios/i)).toBeInTheDocument()
@@ -167,6 +188,7 @@ describe('AcuerdoDialog', () => {
     patchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     const { onCerrar } = renderizar(pedidoAdmin({}))
 
+    await userEvent.type(screen.getByLabelText('Anticipo recibido'), '1000')
     await guardar()
 
     expect(await screen.findByText('No pudimos guardar el acuerdo. Prueba de nuevo.')).toBeInTheDocument()

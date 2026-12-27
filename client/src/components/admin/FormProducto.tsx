@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { api } from '../../lib/api'
+import { api, ErrorApi } from '../../lib/api'
 import type { Categoria, Precio, Producto } from '../../types'
 import { ETIQUETAS_FAMILIA } from '../../types'
-import { construirPrecio, MINIMO_SUPERFICIES, type EscalaEscrita } from '../../lib/precioAdmin'
+import { construirPrecio, escalasQueSuben, MINIMO_SUPERFICIES, type EscalaEscrita } from '../../lib/precioAdmin'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
@@ -70,13 +70,15 @@ interface FormProductoProps {
   onCancelar?: () => void
   /** Solo al editar: las fotos se guardan al momento, sin pasar por "Guardar cambios". */
   onFotos?: (imagenes: string[]) => void
+  /** Solo al editar: otra persona cambio el precio; la lista debe volver a leerse. */
+  onConflicto?: () => void
 }
 
 /**
  * Alta y edición de un producto del catálogo en el panel. La categoría se elige al crear y ya no cambia:
  * de su familia depende la forma del precio.
  */
-export function FormProducto({ categorias, producto, onGuardado, onCancelar, onFotos }: FormProductoProps) {
+export function FormProducto({ categorias, producto, onGuardado, onCancelar, onFotos, onConflicto }: FormProductoProps) {
   const [nombre, setNombre] = useState(producto?.nombre ?? '')
   const [descripcionTecnica, setDescripcionTecnica] = useState(producto?.descripcionTecnica ?? '')
   const [categoriaId, setCategoriaId] = useState('')
@@ -91,6 +93,10 @@ export function FormProducto({ categorias, producto, onGuardado, onCancelar, onF
   })
   const [unitario, setUnitario] = useState(precioInicial.unitario)
   const [escalas, setEscalas] = useState(precioInicial.escalas)
+  // el precio con el que se abrio: el servidor rechaza el cambio si ya no es el guardado
+  const [precioAlAbrir] = useState(() => completo(producto?.precio))
+  // escalas que suben: se avisa una vez y el segundo envio con lo mismo las guarda
+  const [escalasAvisadas, setEscalasAvisadas] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [cargando, setCargando] = useState(false)
   const categoria = producto ? producto.categoria : categorias.find((c) => c._id === categoriaId)
@@ -115,6 +121,15 @@ export function FormProducto({ categorias, producto, onGuardado, onCancelar, onF
       !producto || unitario !== precioInicial.unitario || JSON.stringify(escalas) !== JSON.stringify(precioInicial.escalas)
     const resultado = precioTocado ? construirPrecio(categoria.familia, unitario, escalas) : null
     if (resultado && 'error' in resultado) { setError(resultado.error); return }
+    const claves = specs.map((s) => s.clave.trim()).filter(Boolean)
+    const repetida = claves.find((clave, i) => claves.indexOf(clave) !== i)
+    if (repetida) { setError(`La especificación "${repetida}" está repetida. Deja una sola o cámbiale el nombre.`); return }
+    const escritas = JSON.stringify(escalas)
+    if (resultado && escalasQueSuben(resultado.precio) && escalasAvisadas !== escritas) {
+      setEscalasAvisadas(escritas)
+      setError('Hay una escala donde comprar más sale más caro por unidad. Si es a propósito, guarda otra vez.')
+      return
+    }
     setError(null)
     const especificacionesTecnicas = especificaciones(specs)
     const campos = { nombre, descripcionTecnica, especificacionesTecnicas, precio: resultado?.precio }
@@ -124,11 +139,15 @@ export function FormProducto({ categorias, producto, onGuardado, onCancelar, onF
       if (Object.keys(cambiados).length === 0) { onCancelar?.(); return }
       setCargando(true)
       try {
-        const guardado = await api.patch<Producto>(`/productos/${producto._id}`, cambiados)
+        const guardado = await api.patch<Producto>(
+          `/productos/${producto._id}`,
+          cambiados.precio ? { ...cambiados, precioAnterior: precioAlAbrir } : cambiados,
+        )
         // el servidor devuelve solo el id de la categoria; la lista necesita su nombre y familia
         onGuardado({ ...guardado, categoria: producto.categoria })
       } catch (err) {
         setError(err instanceof Error ? err.message : 'No pudimos guardar los cambios')
+        if (err instanceof ErrorApi && err.estado === 409) onConflicto?.()
         setCargando(false)
       }
       return

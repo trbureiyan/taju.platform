@@ -1,6 +1,6 @@
 import { useEffect, useState, type FocusEvent } from 'react'
 import { MessageCircle } from 'lucide-react'
-import { api } from '../../lib/api'
+import { api, ErrorApi } from '../../lib/api'
 import { POR_PAGINA_CERRADOS, cargarActivos, cargarCerrados, sinRepetidos } from '../../lib/listadoPedidos'
 import type { PedidoAdmin } from '../../types'
 import { CLASES_ESTADO, ETIQUETAS_ESTADO, ETIQUETAS_MEDIO_PAGO } from '../../types'
@@ -14,6 +14,7 @@ import { mensajeAlCliente } from '../../lib/mensajePedido'
 import { limiteDeContacto } from '../../lib/horario'
 import {
   SIGUIENTE_ESTADO,
+  SIN_PERMISO,
   estaSinContactar,
   estaVencida,
   faltantesParaAvanzar,
@@ -74,6 +75,18 @@ export function AdminPedidosPage() {
     }
   }
 
+  async function refrescar() {
+    try {
+      const [activos, cerrados] = await Promise.all([cargarActivos(), cargarCerrados(1)])
+      const frescos = [...activos, ...cerrados]
+      const vistos = new Set(frescos.map((p) => p._id))
+      // se conservan los cerrados de paginas posteriores; un activo que ya no llega es que se cerro
+      setPedidos((prev) => sinRepetidos([...frescos, ...prev.filter((p) => !vistos.has(p._id) && estaCerrado(p))]))
+    } catch {
+      avisar(ERROR_CARGA, { tono: 'error' })
+    }
+  }
+
   function reemplazarFila(actualizado: PedidoAdmin) {
     setPedidos((prev) => prev.map((p) => (p._id === actualizado._id ? normalizarPedido(actualizado) : p)))
   }
@@ -91,6 +104,14 @@ export function AdminPedidosPage() {
       avisar(exito)
     } catch (err) {
       avisar(mensajeDeError(err, ERROR_ACCION), { tono: 'error' })
+      if (err instanceof ErrorApi && err.estado === 403) {
+        // sin permiso no se deja en pantalla lo ya cargado
+        setPedidos([])
+        setPaginaCerrados(null)
+        setError(SIN_PERMISO)
+      }
+      // el 409 dice que la fila que se ve ya no es la guardada
+      if (err instanceof ErrorApi && err.estado === 409) await refrescar()
     } finally {
       setActualizando(null)
     }
@@ -248,7 +269,7 @@ export function AdminPedidosPage() {
                       <td className="py-3 pr-4 text-texto-principal">{pedido.categoria.nombre}</td>
                       <td className="py-3 pr-4 text-texto-secundario max-w-[140px] truncate">{pedido.descripcion}</td>
                       <td className="py-3 pr-4 text-texto-secundario whitespace-nowrap tabular-nums">
-                        {pedido.dimensiones.valor} cm
+                        {pedido.dimensiones.valor.toLocaleString('es-CO')} cm
                         {pedido.dimensiones.esDimensionPersonalizada && (
                           <span className="block text-xs text-texto-tenue">(personalizada)</span>
                         )}
@@ -362,7 +383,7 @@ export function AdminPedidosPage() {
       >
         <p className="text-sm text-texto-secundario">
           {confirmacion?.tipo === 'cancelar'
-            ? 'El cliente lo verá como cancelado. No se puede deshacer.'
+            ? `${confirmacion.pedido.pago ? `Tiene un anticipo de $${confirmacion.pedido.pago.monto.toLocaleString('es-CO')}: acuerda la devolución antes. ` : ''}El cliente lo verá como cancelado. No se puede deshacer.`
             : pideDimension
               ? 'Este pedido tiene una medida personalizada. Confirma que ya la revisaste. No se puede deshacer.'
               : 'No se puede deshacer.'}

@@ -228,6 +228,7 @@ export function AdminCatalogoPage() {
                     cerrarEdicion(p._id)
                   }}
                   onCancelar={() => cerrarEdicion(p._id)}
+                  onConflicto={() => void api.get<Producto[]>('/productos').then(setProductos).catch(() => undefined)}
                   onFotos={(imagenes) =>
                     setProductos((prev) => prev.map((x) => (x._id === p._id ? { ...x, imagenes } : x)))
                   }

@@ -6,10 +6,16 @@ import {
   MENSAJE_FECHA_LEJANA,
   MENSAJE_FECHA_PASADA,
   MENSAJE_FECHA_SIN_SERVICIO,
+  MENSAJE_HORA_SIN_SERVICIO,
 } from './requisitos'
 
 export const MENSAJE_ERROR_ENVIO =
   'No pudimos enviar tu pedido porque algo falló en la conexión con el taller. Tus datos siguen aquí: prueba de nuevo en unos segundos o escríbenos por WhatsApp.'
+
+export const MENSAJE_PRODUCTO_NO_DISPONIBLE =
+  'Este producto ya no está disponible, así que no podemos recibir el pedido. Mira el catálogo o escríbenos por WhatsApp.'
+// textos de crearPedido en server/src/modules/pedidos/pedidos.service.ts
+const MENSAJES_SIN_PRODUCTO = new Set(['Producto no encontrado o inactivo', 'Categoría no encontrada o inactiva'])
 
 export const MENSAJE_SESION_VENCIDA = 'Tu sesión venció. Ingresa de nuevo: tus datos siguen aquí.'
 
@@ -40,7 +46,7 @@ export function razonDeErrorDeImagen(err: unknown): RazonRechazo | null {
 }
 
 // requisitos de server/src/modules/pedidos/pedidos.requisitos.ts; el del minimo lleva un numero, va como patron
-const MENSAJES_FIJOS = [MENSAJE_FALTA_FECHA, MENSAJE_FALTA_REFERENCIA, MENSAJE_FECHA_PASADA, MENSAJE_FECHA_LEJANA, MENSAJE_FECHA_SIN_SERVICIO]
+const MENSAJES_FIJOS = [MENSAJE_FALTA_FECHA, MENSAJE_FALTA_REFERENCIA, MENSAJE_FECHA_PASADA, MENSAJE_FECHA_LEJANA, MENSAJE_FECHA_SIN_SERVICIO, MENSAJE_HORA_SIN_SERVICIO]
 const PATRON_MINIMO =
   /Este producto se pide desde \d+ unidades: el precio por escala solo aplica a partir de ahí\. Sube la cantidad o escríbenos por WhatsApp si necesitas menos\./g
 
@@ -61,6 +67,7 @@ export function mensajeDeErrorDeEnvio(err: unknown): string {
   if (!(err instanceof ErrorApi)) return MENSAJE_ERROR_ENVIO
   if (err.estado === 401) return MENSAJE_SESION_VENCIDA
   if (err.estado === 409) return err.message
+  if (err.estado === 400 && MENSAJES_SIN_PRODUCTO.has(err.message)) return MENSAJE_PRODUCTO_NO_DISPONIBLE
   if ((err.estado === 429 || err.estado === 503) && MENSAJES_TOPE_SUBIDAS.has(err.message)) return err.message
   if (err.estado === 400 && (MENSAJES_SUBIDA.has(err.message) || sonSoloRequisitos(err.message))) return err.message
   return MENSAJE_ERROR_ENVIO

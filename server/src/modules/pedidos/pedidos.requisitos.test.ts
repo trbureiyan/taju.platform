@@ -8,6 +8,7 @@ import {
   MENSAJE_FALTA_REFERENCIA,
   MENSAJE_FECHA_PASADA,
   MENSAJE_FECHA_SIN_SERVICIO,
+  MENSAJE_HORA_SIN_SERVICIO,
   limiteDeFecha,
 } from './pedidos.requisitos.js'
 import { FAMILIAS } from '../../types/index.js'
@@ -67,11 +68,23 @@ describe('fecha deseada no pasada', () => {
     expect(faltan).toEqual([MENSAJE_FECHA_PASADA])
   })
 
-  it('acepta la de hoy en Bogota aunque en UTC ya sea otro dia', () => {
+  it('rechaza la de hoy en Bogota aunque en UTC ya sea otro dia', () => {
     const faltan = faltantesDeSolicitud({ ...base, familia: 'papeleria', fechaDeseada: new Date('2026-09-28T22:00:00.000Z'), ahora: new Date('2026-09-29T03:00:00.000Z') })
-    expect(faltan).toEqual([])
+    expect(faltan).toEqual([MENSAJE_FECHA_PASADA])
   })
 
+})
+
+describe('hora de entrega', () => {
+  const a = (cuando: string) => faltantesDeSolicitud({ ...base, familia: 'papeleria', fechaDeseada: new Date(cuando) })
+
+  it.each(['2026-10-05T08:00:00-05:00', '2026-10-05T17:00:00-05:00', '2026-10-03T15:00:00-05:00'])('acepta %s', (cuando) => {
+    expect(a(cuando)).toEqual([])
+  })
+
+  it.each(['2026-10-05T03:00:00-05:00', '2026-10-05T23:59:00-05:00', '2026-10-03T16:00:00-05:00'])('rechaza %s', (cuando) => {
+    expect(a(cuando)).toEqual([MENSAJE_HORA_SIN_SERVICIO])
+  })
 })
 
 describe('domingos y festivos', () => {
@@ -95,7 +108,7 @@ describe('domingos y festivos', () => {
 
   it('el dia se lee en Bogota: la noche del sabado no es domingo aunque en UTC lo sea', () => {
     const sabado = new Date('2026-10-03T23:00:00-05:00')
-    expect(faltantesDeSolicitud({ ...base, familia: 'papeleria', fechaDeseada: sabado })).toEqual([])
+    expect(faltantesDeSolicitud({ ...base, familia: 'papeleria', fechaDeseada: sabado })).toEqual([MENSAJE_HORA_SIN_SERVICIO])
   })
 })
 

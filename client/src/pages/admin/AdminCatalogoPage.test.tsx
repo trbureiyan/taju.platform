@@ -212,7 +212,10 @@ describe('AdminCatalogoPage: editar un producto', () => {
     await userEvent.type(precio, '50.000')
     await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
 
-    expect(api.patch).toHaveBeenCalledWith('/productos/p1', { precio: { unitario: 50000, escalas: [] } })
+    expect(api.patch).toHaveBeenCalledWith('/productos/p1', {
+      precio: { unitario: 50000, escalas: [] },
+      precioAnterior: { unitario: 45000, escalas: [] },
+    })
     // vuelve a la fila, con la categoria intacta y el precio nuevo
     expect(await screen.findByText(/Toppers \/ Cumpleaños · \$50\.000/)).toBeInTheDocument()
     expect(within(screen.getByRole('listitem', { name: 'Topper dorado' })).getByRole('button', { name: 'Editar' })).toHaveFocus()
@@ -228,6 +231,7 @@ describe('AdminCatalogoPage: editar un producto', () => {
 
     expect(api.patch).toHaveBeenCalledWith('/productos/p2', {
       precio: { unitario: null, escalas: [{ cantidadMinima: 12, precioUnitario: 900 }, { cantidadMinima: 50, precioUnitario: 700 }] },
+      precioAnterior: expect.any(Object),
     })
   })
 
@@ -376,7 +380,7 @@ describe('AdminCatalogoPage: editar un producto con precio antiguo', () => {
     form = within(screen.getByRole('form', { name: 'Editar Viejo 2' }))
     await userEvent.type(form.getByLabelText('Precio unitario (pesos)'), '5000')
     await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
-    expect(api.patch).toHaveBeenLastCalledWith('/productos/p1', { precio: { unitario: 5000, escalas: [] } })
+    expect(api.patch).toHaveBeenLastCalledWith('/productos/p1', { precio: { unitario: 5000, escalas: [] }, precioAnterior: expect.any(Object) })
   })
 
   it.each([
@@ -400,7 +404,7 @@ describe('AdminCatalogoPage: editar un producto con precio antiguo', () => {
     const form = await editar(null, stickers)
     await userEvent.type(form.getByLabelText('Precio c/u'), '900')
     await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
-    expect(api.patch).toHaveBeenLastCalledWith('/productos/p1', { precio: { unitario: null, escalas: [escala] } })
+    expect(api.patch).toHaveBeenLastCalledWith('/productos/p1', { precio: { unitario: null, escalas: [escala] }, precioAnterior: expect.any(Object) })
   })
 })
 

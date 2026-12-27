@@ -198,6 +198,8 @@ describe('tope de pedidos sin confirmar', () => {
 
     const primero = await Pedido.findOne()
     await cancelarMiPedido(String(primero?._id), input.clienteId)
+    await expect(crearPedido({ ...input, descripcion: 'El mismo dia' })).rejects.toMatchObject({ status: 409 })
+    await Pedido.collection.updateOne({ _id: primero!._id }, { $set: { fechaSolicitud: new Date(Date.now() - 2 * 86_400_000) } })
     await crearPedido({ ...input, descripcion: 'En el cupo del cancelado' })
     await expect(crearPedido({ ...input, descripcion: 'Uno mas' })).rejects.toMatchObject({ status: 409 })
   })
@@ -209,5 +211,62 @@ describe('tope de pedidos sin confirmar', () => {
     for (let i = 0; i < 3; i++) await crearPedido({ ...input, descripcion: `Revendedor ${i}` })
 
     expect(await Pedido.countDocuments({ estado: 'recibido' })).toBe(12)
+  })
+})
+
+describe('hallazgos del QA en pedidos', () => {
+  async function pedido(cambios: Record<string, unknown> = {}) {
+    const input = { ...(await base()), ...cambios }
+    const creado = await crearPedido(input)
+    return { id: String(creado._id), clienteId: input.clienteId }
+  }
+
+  it('con anticipo registrado el cliente no cancela solo', async () => {
+    const { id, clienteId } = await pedido()
+    await registrarAcuerdo(id, { pago: { monto: 50_000, medio: 'nequi' } })
+
+    await expect(cancelarMiPedido(id, clienteId)).rejects.toMatchObject({ status: 409 })
+    expect((await Pedido.findById(id))?.estado).toBe('recibido')
+  })
+
+  it('un anticipo mal registrado se puede quitar, salvo desde produccion', async () => {
+    const { id } = await pedido()
+    await registrarAcuerdo(id, { pago: { monto: 50_000, medio: 'nequi' } })
+    await registrarAcuerdo(id, { pago: null })
+    expect((await Pedido.findById(id))?.pago).toBeNull()
+
+    await Pedido.updateOne({ _id: id }, { estado: 'en_produccion' })
+    await expect(registrarAcuerdo(id, { pago: null })).rejects.toMatchObject({ status: 409 })
+  })
+
+  it('no se confirma con la fecha acordada vencida', async () => {
+    const { id } = await pedido()
+    await Pedido.updateOne({ _id: id }, { estado: 'en_revision', contactadoEn: new Date(), fechaEntrega: new Date(Date.now() - 60_000) })
+
+    await expect(updateEstado(id, 'confirmado', ADMIN)).rejects.toThrow(/no haya pasado/)
+  })
+
+  it('el rechazo de un panel desactualizado habla en lenguaje humano', async () => {
+    const { id, clienteId } = await pedido()
+    await cancelarMiPedido(id, clienteId)
+
+    await expect(updateEstado(id, 'en_revision', ADMIN)).rejects.toThrow('ahora está "Cancelado"')
+  })
+
+  it.each([
+    ['descripcion', '\u200B'],
+    ['colores', '\u2800\u2800'],
+    ['materiales', '\u3164'],
+    ['cantidad', '0x10'],
+    ['cantidad', '1e3'],
+    ['dimensionValor', '22.37'],
+    ['dimensionValor', '1e-300'],
+  ])('rechaza %s = %j', async (campo, valor) => {
+    expect((await enviar({ [campo]: valor })).status).toBe(400)
+  })
+
+  it('una direccion invisible queda vacia', async () => {
+    const res = await enviar({ entregaMetodo: 'domicilio', entregaDetalle: '\u200B' })
+    expect(res.body.entrega.detalle).toBe('')
   })
 })
