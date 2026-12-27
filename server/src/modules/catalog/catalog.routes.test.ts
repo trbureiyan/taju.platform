@@ -1,13 +1,15 @@
 import request from 'supertest'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { conectarMongoDePrueba, desconectarMongoDePrueba, limpiarColecciones } from '../../test/mongo.js'
 import { crearApp } from '../../app.js'
 import { signToken } from '../../lib/jwt.js'
 import { Categoria } from '../../models/Categoria.js'
 import { Producto } from '../../models/Producto.js'
+import { Usuario } from '../../models/Usuario.js'
 
 const app = crearApp()
-const admin = () => `Bearer ${signToken({ sub: '0123456789abcdef01234567', email: 'taller@taju.co', rol: 'administrador' })}`
+const ADMIN = '0123456789abcdef01234567'
+const admin = () => `Bearer ${signToken({ sub: ADMIN, email: 'taller@taju.co', rol: 'administrador' })}`
 
 const enviar = (metodo: 'post' | 'patch', ruta: string, cuerpo: object) =>
   request(app)[metodo](`/api${ruta}`).set('Authorization', admin()).send(cuerpo)
@@ -16,6 +18,10 @@ const categoria = (familia: 'toppers' | 'superficies' = 'toppers') => Categoria.
 
 describe('formularios de catalogo y registro', () => {
   beforeAll(conectarMongoDePrueba)
+  // las rutas del taller confirman que la cuenta del token siga existiendo
+  beforeEach(async () => {
+    await Usuario.create({ _id: ADMIN, nombre: 'Taller', email: 'taller@taju.co', password: 'hash', rol: 'administrador' })
+  })
   afterEach(limpiarColecciones)
   afterAll(desconectarMongoDePrueba)
 
@@ -125,5 +131,22 @@ describe('formularios de catalogo y registro', () => {
     expect((await enviar('patch', `/productos/${String(prod)}`, { activo: false })).status).toBe(200)
     expect((await Categoria.findById(cat))?.activo).toBe(false)
     expect((await Producto.findById(prod))?.activo).toBe(false)
+  })
+})
+
+describe('sesion de administrador', () => {
+  beforeAll(conectarMongoDePrueba)
+  afterEach(limpiarColecciones)
+  afterAll(desconectarMongoDePrueba)
+
+  it('deja de servir si la cuenta se borra o pierde el rol, aunque el token siga vigente', async () => {
+    await Usuario.create({ _id: ADMIN, nombre: 'Taller', email: 'taller@taju.co', password: 'hash', rol: 'administrador' })
+    const crear = () => enviar('post', '/categorias', { nombre: 'Nueva', familia: 'toppers' })
+
+    expect((await crear()).status).toBe(201)
+    await Usuario.updateOne({ _id: ADMIN }, { rol: 'cliente' })
+    expect((await crear()).status).toBe(403)
+    await Usuario.deleteOne({ _id: ADMIN })
+    expect((await crear()).status).toBe(403)
   })
 })
