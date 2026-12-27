@@ -323,3 +323,67 @@ describe('AdminCatalogoPage: fotos', () => {
     expect(screen.getByRole('form', { name: 'Editar Nuevo' })).toBeInTheDocument()
   })
 })
+
+describe('AdminCatalogoPage: editar un producto con precio antiguo', () => {
+  const base = {
+    _id: 'p1',
+    nombre: 'Viejo',
+    descripcionTecnica: '',
+    especificacionesTecnicas: {},
+    imagenes: [],
+    activo: true,
+  }
+  const escala = { cantidadMinima: 12, precioUnitario: 900 }
+
+  async function editar(precio: unknown, categoriaDe: Categoria = toppers) {
+    const producto = { ...base, categoria: categoriaDe, precio } as unknown as Producto
+    vi.mocked(api.get).mockImplementation(async (ruta: string) => (ruta === '/categorias' ? [toppers, stickers] : [producto]) as never)
+    vi.mocked(api.patch).mockImplementation(async (_ruta, cuerpo) => ({ ...producto, ...(cuerpo as object) }) as never)
+    render(<AdminCatalogoPage />)
+    const fila = await screen.findByRole('listitem', { name: 'Viejo' })
+    await userEvent.click(within(fila).getByRole('button', { name: 'Editar' }))
+    return within(screen.getByRole('form', { name: 'Editar Viejo' }))
+  }
+
+  it.each([
+    ['sin precio', undefined],
+    ['precio nulo', null],
+    ['precio vacio', {}],
+  ])('%s: corrige el nombre sin precio y permite ponerlo', async (_caso, precio) => {
+    let form = await editar(precio)
+    expect(form.getByLabelText('Precio unitario (pesos)')).toHaveValue('')
+    await userEvent.type(form.getByLabelText('Nombre'), ' 2')
+    await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
+    expect(api.patch).toHaveBeenLastCalledWith('/productos/p1', { nombre: 'Viejo 2' })
+
+    await userEvent.click(within(await screen.findByRole('listitem', { name: 'Viejo 2' })).getByRole('button', { name: 'Editar' }))
+    form = within(screen.getByRole('form', { name: 'Editar Viejo 2' }))
+    await userEvent.type(form.getByLabelText('Precio unitario (pesos)'), '5000')
+    await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
+    expect(api.patch).toHaveBeenLastCalledWith('/productos/p1', { precio: { unitario: 5000, escalas: [] } })
+  })
+
+  it.each([
+    ['unitario sin escalas', { unitario: 1500 }, toppers, '1500'],
+    ['precio completo', { unitario: 1500, escalas: [] }, toppers, '1500'],
+  ])('%s: muestra el valor y cancelar no envia nada', async (_caso, precio, cat, esperado) => {
+    const form = await editar(precio, cat)
+    expect((form.getByLabelText('Precio unitario (pesos)') as HTMLInputElement).value.replace('.', '')).toBe(esperado)
+    await userEvent.click(form.getByRole('button', { name: 'Cancelar' }))
+    expect(api.patch).not.toHaveBeenCalled()
+  })
+
+  it('escalas sin unitario: las muestra y guardar sin cambios no envia nada', async () => {
+    const form = await editar({ escalas: [escala] }, stickers)
+    expect(form.getByLabelText('Precio por unidad (pesos)')).toHaveValue('900')
+    await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
+    expect(api.patch).not.toHaveBeenCalled()
+  })
+
+  it('superficies sin precio: exige escalas validas al escribirlas', async () => {
+    const form = await editar(null, stickers)
+    await userEvent.type(form.getByLabelText('Precio por unidad (pesos)'), '900')
+    await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
+    expect(api.patch).toHaveBeenLastCalledWith('/productos/p1', { precio: { unitario: null, escalas: [escala] } })
+  })
+})

@@ -14,9 +14,18 @@ const ESCALA_INICIAL: EscalaEscrita[] = [{ desde: String(MINIMO_SUPERFICIES), pr
 // el precio guardado, escrito como lo escribiria el taller (leerPesos lee "45.000")
 const escrito = (valor: number) => valor.toLocaleString('es-CO')
 
-function escalasEscritas(precio: Precio | undefined): EscalaEscrita[] {
-  if (!precio?.escalas.length) return ESCALA_INICIAL
-  return precio.escalas.map((e) => ({ desde: String(e.cantidadMinima), precio: escrito(e.precioUnitario) }))
+// hay documentos antiguos con el precio nulo, vacio o a medias: se completa lo que falta, sin inventar valores
+const completo = (precio?: Partial<Precio> | null): Precio => ({
+  unitario: precio?.unitario ?? null,
+  escalas: precio?.escalas ?? [],
+})
+
+function escalasEscritas({ escalas }: Precio): EscalaEscrita[] {
+  if (!escalas.length) return ESCALA_INICIAL
+  return escalas.map((e) => ({
+    desde: e.cantidadMinima != null ? String(e.cantidadMinima) : '',
+    precio: e.precioUnitario != null ? escrito(e.precioUnitario) : '',
+  }))
 }
 
 // sin los campos que agregue el servidor, para saber si el precio cambio de verdad
@@ -27,7 +36,8 @@ interface Campos {
   nombre: string
   descripcionTecnica: string
   especificacionesTecnicas: Record<string, string>
-  precio: Precio
+  /** Sin definir cuando los campos de precio no se tocaron. */
+  precio?: Precio
 }
 
 // al editar solo viaja lo que cambio: si dos personas del taller tocan el mismo producto, guardar el nombre
@@ -39,7 +49,9 @@ function cambios(original: Producto, campos: Campos): Partial<Campos> {
   if (JSON.stringify(campos.especificacionesTecnicas) !== JSON.stringify(original.especificacionesTecnicas)) {
     resultado.especificacionesTecnicas = campos.especificacionesTecnicas
   }
-  if (precioComparable(campos.precio) !== precioComparable(original.precio)) resultado.precio = campos.precio
+  if (campos.precio && precioComparable(campos.precio) !== precioComparable(completo(original.precio))) {
+    resultado.precio = campos.precio
+  }
   return resultado
 }
 
@@ -66,8 +78,12 @@ export function FormProducto({ categorias, producto, onGuardado, onCancelar, onF
   const [specs, setSpecs] = useState<{ clave: string; valor: string }[]>(() =>
     Object.entries(producto?.especificacionesTecnicas ?? {}).map(([clave, valor]) => ({ clave, valor })),
   )
-  const [unitario, setUnitario] = useState(producto?.precio.unitario != null ? escrito(producto.precio.unitario) : '')
-  const [escalas, setEscalas] = useState(() => escalasEscritas(producto?.precio))
+  const [precioInicial] = useState(() => {
+    const { unitario, escalas } = completo(producto?.precio)
+    return { unitario: unitario != null ? escrito(unitario) : '', escalas: escalasEscritas({ unitario, escalas }) }
+  })
+  const [unitario, setUnitario] = useState(precioInicial.unitario)
+  const [escalas, setEscalas] = useState(precioInicial.escalas)
   const [error, setError] = useState<string | null>(null)
   const [cargando, setCargando] = useState(false)
   const categoria = producto ? producto.categoria : categorias.find((c) => c._id === categoriaId)
@@ -87,14 +103,17 @@ export function FormProducto({ categorias, producto, onGuardado, onCancelar, onF
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     if (!categoria) { setError('Selecciona una categoría'); return }
-    const resultado = construirPrecio(categoria.familia, unitario, escalas)
-    if ('error' in resultado) { setError(resultado.error); return }
+    // sin tocar el precio no se valida ni se envia: un producto antiguo sin precio deja corregir lo demas
+    const precioTocado =
+      !producto || unitario !== precioInicial.unitario || JSON.stringify(escalas) !== JSON.stringify(precioInicial.escalas)
+    const resultado = precioTocado ? construirPrecio(categoria.familia, unitario, escalas) : null
+    if (resultado && 'error' in resultado) { setError(resultado.error); return }
     setError(null)
     // claves vacias se descartan - un renglon a medio llenar no debe mandar basura al Map del backend
     const especificacionesTecnicas = Object.fromEntries(
       specs.filter((s) => s.clave.trim()).map((s) => [s.clave.trim(), s.valor.trim()]),
     )
-    const campos = { nombre, descripcionTecnica, especificacionesTecnicas, precio: resultado.precio }
+    const campos = { nombre, descripcionTecnica, especificacionesTecnicas, precio: resultado?.precio }
 
     if (producto) {
       const cambiados = cambios(producto, campos)
