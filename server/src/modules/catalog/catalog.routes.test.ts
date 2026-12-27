@@ -126,4 +126,20 @@ describe('formularios de catalogo y registro', () => {
     expect((await Categoria.findById(cat))?.activo).toBe(false)
     expect((await Producto.findById(prod))?.activo).toBe(false)
   })
+
+  it('un id de categoria mal formado responde 400, no 500', async () => {
+    const lista = await request(app).get('/api/productos?categoria=zz').set('Authorization', admin())
+    const alta = await enviar('post', '/productos', { nombre: 'Topper', categoria: 'zz', precio: { unitario: 1000 } })
+
+    expect([lista.status, alta.status]).toEqual([400, 400])
+  })
+
+  it('el registro rechaza una contraseña de mas de 72 bytes, que bcrypt recortaria', async () => {
+    const registrar = (password: string, email: string) =>
+      request(app).post('/api/auth/registrar').send({ nombre: 'Ana', email, password, aceptaDatos: true })
+
+    expect((await registrar('a'.repeat(72), 'a@taju.co')).status).toBe(201)
+    expect((await registrar('a'.repeat(73), 'b@taju.co')).status).toBe(400)
+    expect((await registrar('ñ'.repeat(37), 'c@taju.co')).status).toBe(400)
+  })
 })
