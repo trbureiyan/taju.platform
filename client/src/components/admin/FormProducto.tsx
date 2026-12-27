@@ -7,6 +7,7 @@ import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
 import { CamposPrecio } from './CamposPrecio'
+import { FotosProducto } from './FotosProducto'
 
 const ESCALA_INICIAL: EscalaEscrita[] = [{ desde: String(MINIMO_SUPERFICIES), precio: '' }]
 
@@ -49,13 +50,15 @@ interface FormProductoProps {
   /** Recibe el producto creado o editado, con su categoría completa. */
   onGuardado: (p: Producto) => void
   onCancelar?: () => void
+  /** Solo al editar: las fotos se guardan al momento, sin pasar por "Guardar cambios". */
+  onFotos?: (imagenes: string[]) => void
 }
 
 /**
  * Alta y edición de un producto del catálogo en el panel. La categoría se elige al crear y ya no cambia:
  * de su familia depende la forma del precio.
  */
-export function FormProducto({ categorias, producto, onGuardado, onCancelar }: FormProductoProps) {
+export function FormProducto({ categorias, producto, onGuardado, onCancelar, onFotos }: FormProductoProps) {
   const [nombre, setNombre] = useState(producto?.nombre ?? '')
   const [descripcionTecnica, setDescripcionTecnica] = useState(producto?.descripcionTecnica ?? '')
   const [categoriaId, setCategoriaId] = useState('')
@@ -110,7 +113,7 @@ export function FormProducto({ categorias, producto, onGuardado, onCancelar }: F
 
     setCargando(true)
     try {
-      // las fotos se agregan despues, al editar el producto ya creado
+      // las fotos se suben despues, sobre el producto ya creado
       const creado = await api.post<Producto>('/productos', { ...campos, categoria: categoriaId })
       setNombre('')
       setDescripcionTecnica('')
@@ -197,6 +200,8 @@ export function FormProducto({ categorias, producto, onGuardado, onCancelar }: F
       {categoria && (
         <CamposPrecio familia={categoria.familia} unitario={unitario} onUnitario={setUnitario} escalas={escalas} onEscalas={setEscalas} />
       )}
+
+      {producto && onFotos && <FotosProducto producto={producto} onFotos={onFotos} />}
 
       {error && <p role="alert" className="text-sm text-error-texto">{error}</p>}
       {producto ? (

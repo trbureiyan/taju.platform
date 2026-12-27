@@ -7,7 +7,13 @@ import type { Categoria, Producto } from '../../types'
 
 vi.mock('../../lib/api', async (original) => ({
   ...(await original<typeof import('../../lib/api')>()),
-  api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+  api: { get: vi.fn(), post: vi.fn(), postForm: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+}))
+
+// la reduccion usa canvas, que jsdom no tiene: aqui la foto pasa tal cual
+vi.mock('../../lib/comprimirImagen', async (original) => ({
+  ...(await original<typeof import('../../lib/comprimirImagen')>()),
+  comprimirImagen: vi.fn(async (archivo: File) => archivo),
 }))
 
 const categoria = (parcial: Partial<Categoria>): Categoria => ({
@@ -249,5 +255,71 @@ describe('AdminCatalogoPage: editar un producto', () => {
 
     expect(await form.findByRole('alert')).toHaveTextContent('al menos 2 caracteres')
     expect(form.getByLabelText('Nombre')).toHaveValue('x')
+  })
+})
+
+describe('AdminCatalogoPage: fotos', () => {
+  const A = 'https://res.cloudinary.test/a.jpg'
+  const B = 'https://res.cloudinary.test/b.jpg'
+  const topper = {
+    _id: 'p1',
+    nombre: 'Topper',
+    descripcionTecnica: '',
+    categoria: toppers,
+    especificacionesTecnicas: {},
+    imagenes: [A, B],
+    precio: { unitario: 1000, escalas: [] },
+    activo: true,
+  } as unknown as Producto
+
+  beforeEach(() => {
+    vi.mocked(api.get).mockImplementation(async (ruta: string) => (ruta === '/categorias' ? [toppers] : [topper]) as never)
+  })
+
+  async function editar() {
+    render(<AdminCatalogoPage />)
+    const fila = await screen.findByRole('listitem', { name: 'Topper' })
+    await userEvent.click(within(fila).getByRole('button', { name: 'Editar' }))
+    return within(screen.getByRole('form', { name: 'Editar Topper' }))
+  }
+
+  const foto = (nombre: string) => new File(['x'], nombre, { type: 'image/jpeg' })
+
+  it('sube cada foto por separado y muestra como quedaron', async () => {
+    const C = 'https://res.cloudinary.test/c.jpg'
+    vi.mocked(api.postForm).mockResolvedValueOnce({ ...topper, imagenes: [A, B, C] })
+    vi.mocked(api.postForm).mockRejectedValueOnce(new ErrorApi('No pudimos procesar una de tus imágenes.', 400))
+    const form = await editar()
+    await userEvent.upload(form.getByTestId('selector-fotos'), [foto('uno.jpg'), foto('dos.jpg')])
+
+    expect(await form.findByRole('img', { name: 'Foto 3 de Topper' })).toHaveAttribute('src', C)
+    expect(api.postForm).toHaveBeenCalledTimes(2)
+    expect(api.postForm).toHaveBeenCalledWith('/productos/p1/fotos', expect.any(FormData))
+    expect(await form.findByRole('alert')).toHaveTextContent('dos.jpg: No pudimos procesar')
+  })
+
+  it('cambia la principal y quita una foto tras confirmar', async () => {
+    vi.mocked(api.patch).mockResolvedValueOnce({ ...topper, imagenes: [B, A] }).mockResolvedValueOnce({ ...topper, imagenes: [B] })
+    vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
+    const form = await editar()
+
+    await userEvent.click(form.getByRole('button', { name: 'Usar la foto 2 como principal' }))
+    expect(api.patch).toHaveBeenLastCalledWith('/productos/p1', { imagenes: [B, A] })
+
+    await userEvent.click(form.getByRole('button', { name: 'Quitar la foto 2' }))
+    expect(api.patch).toHaveBeenLastCalledWith('/productos/p1', { imagenes: [B] })
+    expect(form.getAllByRole('img')).toHaveLength(1)
+  })
+
+  it('despues de crear un producto ofrece subir sus fotos', async () => {
+    vi.mocked(api.post).mockResolvedValueOnce(creado({ _id: 'p9', nombre: 'Nuevo', precio: { unitario: 500, escalas: [] } }))
+    render(<AdminCatalogoPage />)
+    await userEvent.selectOptions(await screen.findByLabelText('Categoría'), 'cat-toppers')
+    await userEvent.type(screen.getByLabelText('Nombre', { selector: '#producto-nombre' }), 'Nuevo')
+    await userEvent.type(screen.getByLabelText('Precio unitario (pesos)'), '500')
+    await userEvent.click(screen.getByRole('button', { name: 'Crear producto' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Agregar sus fotos' }))
+
+    expect(screen.getByRole('form', { name: 'Editar Nuevo' })).toBeInTheDocument()
   })
 })

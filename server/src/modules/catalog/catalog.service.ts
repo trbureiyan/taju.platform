@@ -1,6 +1,7 @@
 import { Categoria } from '../../models/Categoria.js'
 import { Producto } from '../../models/Producto.js'
 import type { Familia } from '../../types/index.js'
+import { eliminarImagen, subirImagen } from '../../lib/cloudinary.js'
 import { AppError } from '../../lib/errors.js'
 
 // ─── Categorias ─────────────────────────────────────────────────────────────
@@ -188,6 +189,39 @@ export async function actualizarProducto(
   const producto = await Producto.findOne({ _id: { $eq: id } })
   await producto?.set(datos).save({ validateModifiedOnly: true })
   if (!producto) throw new AppError(404, 'Producto no encontrado')
+  return producto
+}
+
+// la galeria del detalle muestra miniaturas en una fila: seis caben en un celular
+export const MAX_FOTOS_PRODUCTO = 6
+const MENSAJE_MAX_FOTOS = `Cada producto admite hasta ${MAX_FOTOS_PRODUCTO} fotos. Quita una para agregar otra.`
+
+/**
+ * Sube una foto de catálogo y la agrega al final de las fotos del producto.
+ * @throws AppError 404 si el producto no existe, 409 si ya tiene MAX_FOTOS_PRODUCTO.
+ */
+export async function agregarFoto(id: string, buffer: Buffer) {
+  const actual = await Producto.findOne({ _id: { $eq: id } }, 'imagenes').lean()
+  if (!actual) throw new AppError(404, 'Producto no encontrado')
+  if ((actual.imagenes?.length ?? 0) >= MAX_FOTOS_PRODUCTO) throw new AppError(409, MENSAJE_MAX_FOTOS)
+
+  const { url, publicId } = await subirImagen(buffer, 'taju/catalogo')
+  // $push con la condicion en el filtro: dos subidas a la vez no se pisan ni pasan del tope
+  let producto = null
+  try {
+    producto = await Producto.findOneAndUpdate(
+      { _id: { $eq: id }, [`imagenes.${MAX_FOTOS_PRODUCTO - 1}`]: { $exists: false } },
+      { $push: { imagenes: url } },
+      { returnDocument: 'after' },
+    )
+  } finally {
+    // nada apunta a esta foto si no quedo guardada
+    if (!producto) await eliminarImagen(publicId).catch(() => undefined)
+  }
+  if (!producto) {
+    if (await Producto.exists({ _id: { $eq: id } })) throw new AppError(409, MENSAJE_MAX_FOTOS)
+    throw new AppError(404, 'Producto no encontrado')
+  }
   return producto
 }
 

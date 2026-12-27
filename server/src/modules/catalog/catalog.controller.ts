@@ -106,7 +106,7 @@ const especificacionesSchema = z
   .refine((r) => typeof r !== 'object' || r === null || Object.keys(r).every(claveValida), MENSAJES_VALIDACION.especificacion)
   .pipe(z.record(z.string(), z.string()))
 
-// imagenes llega como array de urls ya subidas - este endpoint no maneja el upload en si (ver middleware/upload.ts)
+// imagenes llega como array de urls ya subidas (para reordenar o quitar); subir una foto es agregarFoto
 const crearProductoSchema = z.object({
   nombre: nombreObligatorio,
   descripcionTecnica: z.string().max(1000).default(''),
@@ -182,6 +182,20 @@ export const actualizarProducto = asyncHandler(async (req: Request, res: Respons
   }
   const producto = await catalogService.actualizarProducto(req.params.id as string, parsed.data)
   res.json(producto)
+})
+
+/**
+ * Agrega una foto (multipart, campo "imagenes") a un producto. Una por petición: así un fallo no deja
+ * la duda de cuáles quedaron guardadas.
+ */
+export const agregarFoto = asyncHandler(async (req: Request, res: Response) => {
+  const archivos = Array.isArray(req.files) ? req.files : []
+  if (archivos.length !== 1) {
+    res.status(400).json({ error: 'Envía una foto por vez.' })
+    return
+  }
+  const producto = await catalogService.agregarFoto(req.params.id as string, archivos[0].buffer)
+  res.status(201).json(producto)
 })
 
 /**
