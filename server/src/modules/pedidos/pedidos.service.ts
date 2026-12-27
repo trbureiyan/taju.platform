@@ -18,7 +18,8 @@ import {
 
 // lo que el taller aun no ha confirmado: cuenta para el tope por cuenta y el cliente todavia puede cancelarlo
 const ESTADOS_SIN_CONFIRMAR: readonly EstadoPedido[] = ['recibido', 'en_revision']
-// haber llegado aqui exige que el taller hablara con el cliente. 'cancelado' queda fuera: lo logra cualquiera solo
+// haber llegado aqui exige que el taller hablara con el cliente. 'cancelado' queda fuera: lo logra cualquiera solo,
+// salvo que el historial diga que antes estuvo confirmado (ver exigirCupo)
 const ESTADOS_DE_CLIENTE_CONOCIDO: readonly EstadoPedido[] = ['confirmado', 'en_produccion', 'listo_para_entrega', 'entregado']
 
 // ─── Creacion ─────────────────────────────────────────────────────────────────
@@ -92,6 +93,7 @@ interface CrearPedidoInput {
 
 /**
  * Corta si la cuenta ya llego al tope de pedidos sin confirmar y el taller nunca le confirmo ninguno.
+ * La exencion no se pierde si ese pedido se cancela despues: cuenta tambien el historial de estados.
  * @param session - La transaccion en curso; sin ella la respuesta es orientativa y puede quedar vieja.
  * @throws AppError(409) si no queda cupo.
  */
@@ -103,7 +105,8 @@ async function exigirCupo(clienteId: string, session: ClientSession | null = nul
   if (pendientes < PEDIDOS_PENDIENTES_MAXIMOS) return
   const conocido = await Pedido.exists({
     cliente: { $eq: clienteId },
-    estado: { $in: ESTADOS_DE_CLIENTE_CONOCIDO },
+    // el estado actual cubre pedidos sin historial completo; el historial, los cancelados despues de confirmar
+    $or: [{ estado: { $in: ESTADOS_DE_CLIENTE_CONOCIDO } }, { 'historialEstados.estadoNuevo': 'confirmado' }],
   }).session(session)
   if (!conocido) throw new AppError(409, MENSAJE_PEDIDOS_PENDIENTES)
 }
@@ -161,7 +164,15 @@ export async function crearPedido(input: CrearPedidoInput) {
 
   // va despues del duplicado (un reintento recibe su propio aviso) y antes de gastar subidas. Como el de arriba, no es
   // la garantia: eso lo repite la transaccion
-  await exigirCupo(input.clienteId)
+  try {
+    await exigirCupo(input.clienteId)
+  } catch (err) {
+    // el gemelo de este envio pudo guardarse entre la reserva consultada arriba y el conteo, y llenar el cupo
+    if (await IdempotenciaPedido.exists({ _id: clave, expiraEn: { $gt: new Date() } })) {
+      throw new AppError(409, MENSAJE_PEDIDO_DUPLICADO)
+    }
+    throw err
+  }
 
   // [DECISION] las subidas van antes y fuera de la transaccion - una transaccion abierta durante I/O externo
   // arriesga el limite de 60s de Mongo. Tradeoff: el perdedor de una carrera simultanea sube igual sus imagenes;

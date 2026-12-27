@@ -536,6 +536,21 @@ describe('tope de pedidos sin confirmar con envios simultaneos', () => {
     expect(motivos(resultados)).toEqual([expect.stringMatching(/ya (lo )?recibimos/i)])
   })
 
+  it('si el gemelo llena el cupo entre la reserva y el conteo, el aviso sigue siendo el de duplicado', async () => {
+    const input = await cuentaConNueve()
+    const envio = { ...input, descripcion: 'El ultimo cupo' }
+    const contar = Pedido.countDocuments.bind(Pedido)
+    vi.spyOn(Pedido, 'countDocuments').mockImplementationOnce(((filtro: Parameters<typeof contar>[0]) => ({
+      session: async () => {
+        await crearPedido(envio)
+        return contar(filtro)
+      },
+    })) as unknown as typeof Pedido.countDocuments)
+
+    await expect(crearPedido(envio)).rejects.toThrow(/ya (lo )?recibimos/i)
+    expect(await Pedido.countDocuments()).toBe(10)
+  })
+
   it('una cuenta con un pedido confirmado no tiene tope aunque envie varios a la vez', async () => {
     const input = await cuentaConNueve()
     await crearPedido({ ...input, descripcion: 'El que se confirma' })
@@ -546,6 +561,34 @@ describe('tope de pedidos sin confirmar con envios simultaneos', () => {
 
     expect(motivos(resultados)).toEqual([])
     expect(await Pedido.countDocuments({ estado: 'recibido' })).toBe(14)
+  })
+})
+
+describe('tope de pedidos sin confirmar tras una cancelacion', () => {
+  // diez pendientes y ademas un pedido cancelado, con o sin haber pasado antes por confirmado
+  async function cuentaLlena(historial: EstadoPedido[]) {
+    const { input } = await pedidoBase()
+    for (let i = 0; i < 9; i++) await crearPedido({ ...input, descripcion: `Previo ${i}` })
+    const cancelado = await crearPedido({ ...input, descripcion: 'El que se cancela' })
+    await Pedido.updateOne(
+      { _id: cancelado._id },
+      {
+        estado: 'cancelado',
+        $push: { historialEstados: { $each: historial.map((estadoNuevo) => ({ estadoAnterior: 'recibido', estadoNuevo, actor: input.clienteId, fecha: new Date() })) } },
+      },
+    )
+    await crearPedido({ ...input, descripcion: 'Previo 10' })
+    return input
+  }
+
+  it('quien ya tuvo un pedido confirmado sigue sin tope aunque se cancele', async () => {
+    const input = await cuentaLlena(['confirmado', 'cancelado'])
+    await expect(crearPedido({ ...input, descripcion: 'El siguiente' })).resolves.toBeDefined()
+  })
+
+  it('un pedido cancelado antes de confirmarse no quita el tope', async () => {
+    const input = await cuentaLlena(['en_revision', 'cancelado'])
+    await expect(crearPedido({ ...input, descripcion: 'El siguiente' })).rejects.toThrow(MENSAJE_PEDIDOS_PENDIENTES)
   })
 })
 
