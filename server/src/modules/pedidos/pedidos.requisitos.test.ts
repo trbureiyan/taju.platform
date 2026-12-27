@@ -84,11 +84,12 @@ describe('domingos y festivos', () => {
     ['navidad', '2026-12-25'],
     ['el 1 de enero', '2027-01-01'],
     ['jueves santo', '2027-03-25'],
+    ['el 31 de diciembre', '2026-12-31'],
   ])('no admite %s', (_caso, dia) => {
     expect(pedir(dia)).toEqual([MENSAJE_FECHA_SIN_SERVICIO])
   })
 
-  it.each(['2026-12-31', '2027-01-02'])('admite %s', (dia) => {
+  it.each(['2026-12-30', '2027-01-02'])('admite %s', (dia) => {
     expect(pedir(dia)).toEqual([])
   })
 

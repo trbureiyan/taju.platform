@@ -459,7 +459,7 @@ describe('crearPedido', () => {
       // primer domingo a partir de dentro de 30 dias: siempre futuro, sin fecha fija que caduque
       const domingo = fechaFutura()
       while (domingo.getUTCDay() !== 0) domingo.setUTCDate(domingo.getUTCDate() + 1)
-      await expect(crearPedido({ ...input, fechaDeseada: domingo })).rejects.toThrow(/domingos ni los festivos/)
+      await expect(crearPedido({ ...input, fechaDeseada: domingo })).rejects.toThrow(/No hacemos entregas los domingos/)
       expect(await Pedido.countDocuments()).toBe(0)
     })
   })

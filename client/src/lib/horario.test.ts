@@ -54,7 +54,9 @@ describe('horarioDelDia', () => {
     ['jueves santo', '2026-04-02', null],
     ['navidad en viernes', '2026-12-25', null],
     ['1 de enero en viernes', '2027-01-01', null],
-    ['31 de diciembre no es festivo', '2026-12-31', { apertura: 8, cierre: 18 }],
+    ['31 de diciembre: cierre anual del taller', '2026-12-31', null],
+    ['31 de diciembre de otro año tambien', '2027-12-31', null],
+    ['30 de diciembre se trabaja', '2026-12-30', { apertura: 8, cierre: 18 }],
   ])('%s', (_caso, fecha, esperado) => {
     expect(horarioDelDia(fecha)).toEqual(esperado)
   })

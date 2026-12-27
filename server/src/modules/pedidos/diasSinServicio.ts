@@ -1,6 +1,9 @@
-// Dias en que no se entregan pedidos: domingos y festivos de Colombia. Espejo del calculo de
+// Dias en que no se entregan pedidos: domingos, festivos de Colombia y cierres anuales del taller. Espejo de
 // client/src/lib/politicas.ts y horario.ts: si cambia una regla, cambia en los dos.
 // Solo aplica a la fecha que pide el cliente; la que acuerda el taller (fechaEntrega) puede ser una excepcion.
+
+// MM-DD
+const CIERRES_ADICIONALES: readonly string[] = ['12-31']
 
 const DIA_MS = 86_400_000
 
@@ -72,5 +75,10 @@ export function festivosDelAnio(anio: number): ReadonlySet<string> {
 /** @param instante - Momento pedido; el dia se lee en Bogota (UTC-5, sin horario de verano). */
 export function esDiaSinServicio(instante: Date): boolean {
   const fecha = new Date(instante.getTime() - 5 * 3_600_000)
-  return fecha.getUTCDay() === 0 || festivosDelAnio(fecha.getUTCFullYear()).has(aIso(fecha))
+  const dia = aIso(fecha)
+  return (
+    fecha.getUTCDay() === 0 ||
+    CIERRES_ADICIONALES.includes(dia.slice(5)) ||
+    festivosDelAnio(fecha.getUTCFullYear()).has(dia)
+  )
 }

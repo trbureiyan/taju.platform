@@ -85,7 +85,7 @@ export const GRUPOS_FAQ: GrupoFaq[] = [
       {
         id: 'horario',
         pregunta: '¿Cuál es el horario de atención?',
-        respuesta: [`Atendemos ${horarioEnPalabras()}. Los festivos tampoco hay servicio.`],
+        respuesta: [`Atendemos ${horarioEnPalabras()}. Los festivos y el 31 de diciembre tampoco hay servicio.`],
       },
       {
         id: 'cancelar',

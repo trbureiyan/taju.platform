@@ -17,8 +17,9 @@ export const HORARIO_SEMANAL: Record<number, { apertura: number; cierre: number 
 export const MARGEN_ULTIMA_ENTREGA_HORAS = 1
 
 // fechas MM-DD en que el taller cierra todos los años aunque no sean domingo ni festivo (esos ya cierran por
-// regla); vacia mientras el taller no confirme ninguna
-export const CIERRES_ADICIONALES: readonly string[] = []
+// regla). El 31 de diciembre lo confirmo el taller el 26 dic 2026. Espejo en
+// server/src/modules/pedidos/diasSinServicio.ts
+export const CIERRES_ADICIONALES: readonly string[] = ['12-31']
 
 // [DECISION] festivos calculados (Pascua + Ley Emiliani) y no una lista escrita a mano - la lista obligaba a
 // extenderla cada diciembre. Tradeoff: una reforma legal no se refleja sola; se corrige aqui y en su espejo

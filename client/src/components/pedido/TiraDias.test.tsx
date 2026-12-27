@@ -25,14 +25,15 @@ describe('TiraDias', () => {
 
   it('escribe el dia de la semana en cada celda y deja una linea fija sobre los domingos y festivos', () => {
     render(<TiraDias valor="" onCambio={vi.fn()} ahora={sabadoEnLaTarde} />)
-    expect(screen.getByText('No hay servicio los domingos ni los festivos.')).toBeInTheDocument()
+    expect(screen.getByText('No hay servicio los domingos, los festivos ni el 31 de diciembre.')).toBeInTheDocument()
     expect(screen.getAllByText(/^lun/i).length).toBeGreaterThan(0)
   })
 
-  it('en la ultima semana de 2026 no ofrece navidad ni el 1 de enero', () => {
+  it('en la ultima semana de 2026 no ofrece navidad, el 31 ni el 1 de enero', () => {
     render(<TiraDias valor="" onCambio={vi.fn()} ahora={new Date('2026-12-23T10:00:00-05:00')} />)
     const dias = screen.getAllByRole('radio').map((r) => r.getAttribute('aria-label'))
-    expect(dias).toContain('jueves, 31 de diciembre')
+    expect(dias).toContain('miércoles, 30 de diciembre')
+    expect(dias).not.toContain('jueves, 31 de diciembre')
     expect(dias).not.toContain('viernes, 25 de diciembre')
     expect(dias).not.toContain('viernes, 1 de enero')
   })
