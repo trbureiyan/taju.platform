@@ -38,16 +38,6 @@ describe('datos de un pedido nuevo', () => {
     expect((await enviar({})).status).toBe(201)
   })
 
-  it('una cuenta no acumula mas de 10 pedidos sin confirmar, y al confirmarse uno vuelve a poder pedir', async () => {
-    const input = await base()
-    for (let i = 0; i < 10; i++) await crearPedido({ ...input, descripcion: `Pedido ${i}` })
-
-    await expect(crearPedido({ ...input, descripcion: 'Uno mas' })).rejects.toMatchObject({ status: 409 })
-
-    await Pedido.updateOne({}, { estado: 'confirmado' })
-    await expect(crearPedido({ ...input, descripcion: 'Uno mas' })).resolves.toBeDefined()
-  })
-
   it.each([
     ['descripcion', '    '],
     ['colores', '  '],
@@ -171,5 +161,17 @@ describe('cancelar y liberar la reserva van juntos', () => {
 
     expect((await Pedido.findById(id))!.estado).toBe('recibido')
     expect(await IdempotenciaPedido.countDocuments()).toBe(1)
+  })
+})
+
+describe('tope de pedidos sin confirmar', () => {
+  it('una cuenta no acumula mas de 10 pedidos sin confirmar, y al confirmarse uno vuelve a poder pedir', async () => {
+    const input = await base()
+    for (let i = 0; i < 10; i++) await crearPedido({ ...input, descripcion: `Pedido ${i}` })
+
+    await expect(crearPedido({ ...input, descripcion: 'Uno mas' })).rejects.toMatchObject({ status: 409 })
+
+    await Pedido.updateOne({}, { estado: 'confirmado' })
+    await expect(crearPedido({ ...input, descripcion: 'Uno mas' })).resolves.toBeDefined()
   })
 })
