@@ -13,6 +13,7 @@ import {
 import { Pedido } from '../../models/Pedido.js'
 import { Usuario } from '../../models/Usuario.js'
 import { AppError } from '../../lib/errors.js'
+import { MENSAJE_PEDIDOS_PENDIENTES } from './pedidos.requisitos.js'
 import { subirImagen, eliminarImagen } from '../../lib/cloudinary.js'
 import { FLUJO_PEDIDO, type EstadoPedido } from '../../types/index.js'
 import { conectarMongoDePrueba, desconectarMongoDePrueba, limpiarColecciones } from '../../test/mongo.js'
@@ -477,6 +478,76 @@ describe('crearPedido', () => {
 })
 
 // ─── Consultas del cliente ──────────────────────────────────────────────────
+
+describe('tope de pedidos sin confirmar con envios simultaneos', () => {
+  const foto = { originalname: 'a.jpg', size: 10, buffer: Buffer.from([0xff, 0xd8, 0xff]), mimetype: 'image/jpeg' } as Express.Multer.File
+
+  // nueve pendientes: queda un solo cupo
+  async function cuentaConNueve() {
+    const { input } = await pedidoBase()
+    for (let i = 0; i < 9; i++) await crearPedido({ ...input, descripcion: `Previo ${i}` })
+    return input
+  }
+
+  // ninguna subida termina hasta que llegan todas: asi todos los envios pasan el chequeo previo antes de que
+  // alguno escriba, que es la carrera que se quiere probar
+  async function aLaVez(inputs: Parameters<typeof crearPedido>[0][]) {
+    let enSubida = 0
+    let soltar: () => void = () => {}
+    const todas = new Promise<void>((resolve) => (soltar = resolve))
+    for (let i = 0; i < inputs.length; i++) {
+      vi.mocked(subirImagen).mockImplementationOnce(async () => {
+        if (++enSubida === inputs.length) soltar()
+        await todas
+        return { url: 'https://res.cloudinary.test/taju/pedidos/ref.jpg', publicId: 'taju/pedidos/ref' }
+      })
+    }
+    return Promise.allSettled(inputs.map((i) => crearPedido(i)))
+  }
+
+  const motivos = (resultados: PromiseSettledResult<unknown>[]) =>
+    resultados.filter((r): r is PromiseRejectedResult => r.status === 'rejected').map((r) => r.reason.message)
+
+  const distintos = (input: Parameters<typeof crearPedido>[0]) =>
+    Array.from({ length: 4 }, (_, i) => ({ ...input, descripcion: `Simultaneo ${i}`, archivos: [foto] }))
+
+  it('una cuenta nueva no pasa de 10: entra uno, el resto recibe 409 y sus fotos se borran', async () => {
+    const input = await cuentaConNueve()
+    const envios = distintos(input)
+
+    const resultados = await aLaVez(envios)
+
+    expect(motivos(resultados)).toEqual(Array(3).fill(MENSAJE_PEDIDOS_PENDIENTES))
+    expect(await Pedido.countDocuments()).toBe(10)
+    expect(eliminarImagen).toHaveBeenCalledTimes(3)
+
+    // lo rechazado no deja cupo ni reserva tomados: al cancelar uno, ese mismo envio entra
+    const [previo] = await Pedido.find({ descripcion: 'Previo 0' })
+    await cancelarMiPedido(String(previo?._id), input.clienteId)
+    await crearPedido(envios[resultados.findIndex((r) => r.status === 'rejected')]!)
+    expect(await Pedido.countDocuments({ estado: 'recibido' })).toBe(10)
+  })
+
+  it('el mismo envio repetido a la vez en el ultimo cupo recibe el aviso de duplicado, no el del tope', async () => {
+    const input = await cuentaConNueve()
+
+    const resultados = await aLaVez(Array(2).fill({ ...input, archivos: [foto] }))
+
+    expect(motivos(resultados)).toEqual([expect.stringMatching(/ya (lo )?recibimos/i)])
+  })
+
+  it('una cuenta con un pedido confirmado no tiene tope aunque envie varios a la vez', async () => {
+    const input = await cuentaConNueve()
+    await crearPedido({ ...input, descripcion: 'El que se confirma' })
+    await Pedido.updateOne({ descripcion: 'El que se confirma' }, { estado: 'confirmado' })
+    await crearPedido({ ...input, descripcion: 'Decimo pendiente' })
+
+    const resultados = await aLaVez(distintos(input))
+
+    expect(motivos(resultados)).toEqual([])
+    expect(await Pedido.countDocuments({ estado: 'recibido' })).toBe(14)
+  })
+})
 
 describe('getMisPedidos y getPedidoById', () => {
   it('devuelven el historial de estados sin el actor', async () => {
