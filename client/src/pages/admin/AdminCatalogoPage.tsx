@@ -78,6 +78,9 @@ export function AdminCatalogoPage() {
   // un solo producto abierto a la vez. volverA: al cerrar, el foco vuelve a su boton Editar
   const [edicion, setEdicion] = useState<{ abierta: string | null; volverA: string | null }>({ abierta: null, volverA: null })
 
+  // tras crear se ofrece subir las fotos, sin abrir nada solo: quien carga varios productos seguidos no se mueve
+  const [recienCreado, setRecienCreado] = useState<Producto | null>(null)
+
   const abrirEdicion = (id: string) => setEdicion({ abierta: id, volverA: null })
 
   // solo cierra la edicion que lo pide: un guardado que termina tarde no descarta el borrador de otro producto
@@ -183,7 +186,29 @@ export function AdminCatalogoPage() {
       {/* Productos */}
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-medium text-texto-principal">Productos</h2>
-        <FormProducto categorias={categorias} onGuardado={(p) => setProductos((prev) => [...prev, p])} />
+        <FormProducto
+          categorias={categorias}
+          onGuardado={(p) => {
+            setProductos((prev) => [...prev, p])
+            setRecienCreado(p)
+          }}
+        />
+        {recienCreado && (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-texto-principal">
+            <p role="status">Creaste «{recienCreado.nombre}».</p>
+            <Button
+              type="button"
+              variante="secundario"
+              tamano="sm"
+              onClick={() => {
+                abrirEdicion(recienCreado._id)
+                setRecienCreado(null)
+              }}
+            >
+              Agregar sus fotos
+            </Button>
+          </div>
+        )}
 
         {errorFila && (
           <p role="alert" className="text-sm text-error-texto">
@@ -203,6 +228,9 @@ export function AdminCatalogoPage() {
                     cerrarEdicion(p._id)
                   }}
                   onCancelar={() => cerrarEdicion(p._id)}
+                  onFotos={(imagenes) =>
+                    setProductos((prev) => prev.map((x) => (x._id === p._id ? { ...x, imagenes } : x)))
+                  }
                 />
               </li>
             ) : (
@@ -211,14 +239,18 @@ export function AdminCatalogoPage() {
               aria-label={p.nombre}
               className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border border-borde-defecto rounded-tarjeta bg-superficie-elevada"
             >
-              <div className="flex flex-col gap-0.5">
-                <span className="text-sm font-medium text-texto-principal">{p.nombre}</span>
-                <span className="text-xs text-texto-secundario">
-                  {typeof p.categoria === 'object'
-                    ? `${ETIQUETAS_FAMILIA[p.categoria.familia]} / ${p.categoria.nombre}`
-                    : '—'}
-                  {` · ${formatearPrecio(p.precio)}`}
-                </span>
+              <div className="flex min-w-0 basis-full items-center gap-3 sm:basis-0 sm:grow">
+                {p.imagenes[0] && <img src={p.imagenes[0]} alt="" loading="lazy" className="h-11 w-11 rounded-md object-cover" />}
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-sm font-medium text-texto-principal">{p.nombre}</span>
+                  <span className="text-xs text-texto-secundario">
+                    {typeof p.categoria === 'object'
+                      ? `${ETIQUETAS_FAMILIA[p.categoria.familia]} / ${p.categoria.nombre}`
+                      : '—'}
+                    {` · ${formatearPrecio(p.precio)}`}
+                    {!p.imagenes[0] && ' · sin fotos'}
+                  </span>
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <Button

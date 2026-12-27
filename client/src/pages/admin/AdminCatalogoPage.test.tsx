@@ -7,7 +7,13 @@ import type { Categoria, Producto } from '../../types'
 
 vi.mock('../../lib/api', async (original) => ({
   ...(await original<typeof import('../../lib/api')>()),
-  api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+  api: { get: vi.fn(), post: vi.fn(), postForm: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+}))
+
+// la reduccion usa canvas, que jsdom no tiene: aqui la foto pasa tal cual
+vi.mock('../../lib/comprimirImagen', async (original) => ({
+  ...(await original<typeof import('../../lib/comprimirImagen')>()),
+  comprimirImagen: vi.fn(async (archivo: File) => archivo),
 }))
 
 const categoria = (parcial: Partial<Categoria>): Categoria => ({
@@ -65,10 +71,10 @@ describe('AdminCatalogoPage: precio', () => {
     await userEvent.type(screen.getByLabelText('Nombre', { selector: '#producto-nombre' }), 'Sticker')
     expect(screen.queryByLabelText('Precio unitario (pesos)')).not.toBeInTheDocument()
 
-    await userEvent.type(screen.getByLabelText('Precio por unidad (pesos)'), '900')
+    await userEvent.type(screen.getByLabelText('Precio c/u'), '900')
     await userEvent.click(screen.getByRole('button', { name: 'Agregar escala' }))
-    await userEvent.type(screen.getAllByLabelText('Desde (unidades)')[1], '50')
-    await userEvent.type(screen.getAllByLabelText('Precio por unidad (pesos)')[1], '700')
+    await userEvent.type(screen.getAllByLabelText('Desde')[1], '50')
+    await userEvent.type(screen.getAllByLabelText('Precio c/u')[1], '700')
     await userEvent.click(screen.getByRole('button', { name: 'Crear producto' }))
 
     expect(api.post).toHaveBeenCalledWith(
@@ -82,9 +88,9 @@ describe('AdminCatalogoPage: precio', () => {
   it('en superficies no acepta una escala de menos de 12 unidades', async () => {
     await userEvent.selectOptions(await abrir(), 'cat-stickers')
     await userEvent.type(screen.getByLabelText('Nombre', { selector: '#producto-nombre' }), 'Sticker')
-    await userEvent.clear(screen.getByLabelText('Desde (unidades)'))
-    await userEvent.type(screen.getByLabelText('Desde (unidades)'), '6')
-    await userEvent.type(screen.getByLabelText('Precio por unidad (pesos)'), '900')
+    await userEvent.clear(screen.getByLabelText('Desde'))
+    await userEvent.type(screen.getByLabelText('Desde'), '6')
+    await userEvent.type(screen.getByLabelText('Precio c/u'), '900')
     await userEvent.click(screen.getByRole('button', { name: 'Crear producto' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('12 unidades')
@@ -216,8 +222,8 @@ describe('AdminCatalogoPage: editar un producto', () => {
     vi.mocked(api.patch).mockResolvedValueOnce({ ...sticker, categoria: 'cat-stickers' })
     const form = await editar('Sticker')
     await userEvent.click(form.getByRole('button', { name: 'Agregar escala' }))
-    await userEvent.type(form.getAllByLabelText('Desde (unidades)')[1], '50')
-    await userEvent.type(form.getAllByLabelText('Precio por unidad (pesos)')[1], '700')
+    await userEvent.type(form.getAllByLabelText('Desde')[1], '50')
+    await userEvent.type(form.getAllByLabelText('Precio c/u')[1], '700')
     await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
 
     expect(api.patch).toHaveBeenCalledWith('/productos/p2', {
@@ -249,6 +255,88 @@ describe('AdminCatalogoPage: editar un producto', () => {
 
     expect(await form.findByRole('alert')).toHaveTextContent('al menos 2 caracteres')
     expect(form.getByLabelText('Nombre')).toHaveValue('x')
+  })
+})
+
+describe('AdminCatalogoPage: fotos', () => {
+  const A = 'https://res.cloudinary.test/a.jpg'
+  const B = 'https://res.cloudinary.test/b.jpg'
+  const topper = {
+    _id: 'p1',
+    nombre: 'Topper',
+    descripcionTecnica: '',
+    categoria: toppers,
+    especificacionesTecnicas: {},
+    imagenes: [A, B],
+    precio: { unitario: 1000, escalas: [] },
+    activo: true,
+  } as unknown as Producto
+
+  beforeEach(() => {
+    vi.mocked(api.get).mockImplementation(async (ruta: string) => (ruta === '/categorias' ? [toppers] : [topper]) as never)
+  })
+
+  async function editar() {
+    render(<AdminCatalogoPage />)
+    const fila = await screen.findByRole('listitem', { name: 'Topper' })
+    await userEvent.click(within(fila).getByRole('button', { name: 'Editar' }))
+    return within(screen.getByRole('form', { name: 'Editar Topper' }))
+  }
+
+  const foto = (nombre: string) => new File(['x'], nombre, { type: 'image/jpeg' })
+
+  it('sube cada foto por separado y muestra como quedaron', async () => {
+    const C = 'https://res.cloudinary.test/c.jpg'
+    vi.mocked(api.postForm).mockResolvedValueOnce({ ...topper, imagenes: [A, B, C] })
+    vi.mocked(api.postForm).mockRejectedValueOnce(new ErrorApi('No pudimos procesar una de tus imágenes.', 400))
+    const form = await editar()
+    await userEvent.upload(form.getByTestId('selector-fotos'), [foto('uno.jpg'), foto('dos.jpg')])
+
+    await userEvent.click(await form.findByRole('button', { name: 'Ver foto 3' }))
+    expect(form.getByRole('img', { name: 'Foto 3 de Topper' })).toHaveAttribute('src', C)
+    expect(api.postForm).toHaveBeenCalledTimes(2)
+    expect(api.postForm).toHaveBeenCalledWith('/productos/p1/fotos', expect.any(FormData))
+    expect(await form.findByRole('alert')).toHaveTextContent('dos.jpg: No pudimos procesar')
+  })
+
+  it('cambia la principal y quita una foto tras confirmar', async () => {
+    vi.mocked(api.patch).mockResolvedValueOnce({ ...topper, imagenes: [B, A] }).mockResolvedValueOnce({ ...topper, imagenes: [B] })
+    vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
+    const form = await editar()
+
+    await userEvent.click(form.getByRole('button', { name: 'Ver foto 2' }))
+    await userEvent.click(form.getByRole('button', { name: 'Hacer principal' }))
+    expect(api.patch).toHaveBeenLastCalledWith('/productos/p1/fotos', { accion: 'principal', url: B })
+
+    await userEvent.click(form.getByRole('button', { name: 'Ver foto 2' }))
+    await userEvent.click(form.getByRole('button', { name: 'Quitar foto' }))
+    expect(api.patch).toHaveBeenLastCalledWith('/productos/p1/fotos', { accion: 'quitar', url: A })
+    expect(form.getByRole('img', { name: 'Foto 1 de Topper' })).toHaveAttribute('src', B)
+  })
+
+  it('si otra persona cambio las fotos, avisa y muestra las actuales', async () => {
+    const C = 'https://res.cloudinary.test/c.jpg'
+    vi.mocked(api.patch).mockRejectedValueOnce(new ErrorApi('Las fotos cambiaron desde que abriste este producto.', 409))
+    const form = await editar()
+    vi.mocked(api.get).mockResolvedValueOnce({ ...topper, imagenes: [C] })
+    await userEvent.click(form.getByRole('button', { name: 'Ver foto 2' }))
+    await userEvent.click(form.getByRole('button', { name: 'Hacer principal' }))
+
+    expect(await form.findByRole('alert')).toHaveTextContent('Las fotos cambiaron')
+    expect(api.get).toHaveBeenLastCalledWith('/productos/p1')
+    expect(form.getByRole('img', { name: 'Foto 1 de Topper' })).toHaveAttribute('src', C)
+  })
+
+  it('despues de crear un producto ofrece subir sus fotos', async () => {
+    vi.mocked(api.post).mockResolvedValueOnce(creado({ _id: 'p9', nombre: 'Nuevo', precio: { unitario: 500, escalas: [] } }))
+    render(<AdminCatalogoPage />)
+    await userEvent.selectOptions(await screen.findByLabelText('Categoría'), 'cat-toppers')
+    await userEvent.type(screen.getByLabelText('Nombre', { selector: '#producto-nombre' }), 'Nuevo')
+    await userEvent.type(screen.getByLabelText('Precio unitario (pesos)'), '500')
+    await userEvent.click(screen.getByRole('button', { name: 'Crear producto' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Agregar sus fotos' }))
+
+    expect(screen.getByRole('form', { name: 'Editar Nuevo' })).toBeInTheDocument()
   })
 })
 
@@ -303,14 +391,14 @@ describe('AdminCatalogoPage: editar un producto con precio antiguo', () => {
 
   it('escalas sin unitario: las muestra y guardar sin cambios no envia nada', async () => {
     const form = await editar({ escalas: [escala] }, stickers)
-    expect(form.getByLabelText('Precio por unidad (pesos)')).toHaveValue('900')
+    expect(form.getByLabelText('Precio c/u')).toHaveValue('900')
     await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
     expect(api.patch).not.toHaveBeenCalled()
   })
 
   it('superficies sin precio: exige escalas validas al escribirlas', async () => {
     const form = await editar(null, stickers)
-    await userEvent.type(form.getByLabelText('Precio por unidad (pesos)'), '900')
+    await userEvent.type(form.getByLabelText('Precio c/u'), '900')
     await userEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
     expect(api.patch).toHaveBeenLastCalledWith('/productos/p1', { precio: { unitario: null, escalas: [escala] } })
   })

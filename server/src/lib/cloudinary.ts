@@ -28,16 +28,18 @@ export class ImagenRechazadaError extends AppError {
  * re-codificada a 2000 px como maximo, no el archivo original. Que eso elimine bytes pegados al final del archivo
  * no esta documentado; se comprueba a mano (plan imagenes-limites-seguros, accion manual 3).
  * @param buffer - Contenido binario de la imagen, ya validado por upload.ts.
+ * @param carpeta - Carpeta de destino: las referencias de los pedidos y las fotos del catalogo van separadas
+ *                  porque su conservacion es distinta (las de pedidos se borran, ver #141).
  * @returns URL segura (https) y public_id de la imagen alojada. El public_id sirve
  *          para borrar la imagen si el pedido nunca se confirma y queda guardado
  *          en el pedido para poder borrarla despues (ver crearPedido).
  * @throws ImagenRechazadaError si Cloudinary responde 400; cualquier otro fallo se propaga tal cual.
  */
-export function subirImagen(buffer: Buffer): Promise<ImagenSubida> {
+export function subirImagen(buffer: Buffer, carpeta: 'taju/pedidos' | 'taju/catalogo' = 'taju/pedidos'): Promise<ImagenSubida> {
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
       {
-        folder: 'taju/pedidos', // todo lo del taller vive bajo este prefijo, mas facil de administrar desde el dashboard
+        folder: carpeta, // todo lo del taller vive bajo taju/, mas facil de administrar desde el dashboard
         resource_type: 'image',
         allowed_formats: ['jpg', 'png', 'webp'],
         transformation: [{ width: 2000, height: 2000, crop: 'limit' }, { quality: 'auto' }],
