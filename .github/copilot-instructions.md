@@ -1,6 +1,6 @@
 # taju.platform — Copilot Instructions
 
-taju.platform es la plataforma web MERN de **TaJú**, taller de corte y grabado láser en Neiva (Huila) que produce papelería y objetos personalizados para celebraciones y eventos. Cubre la Vitrina (landing pública), el catálogo, el módulo parametrizado de Pedidos con seguimiento del cliente, y el panel interno de Taller. Proyecto Integrador II, Ingeniería de Software, Universidad Surcolombiana.
+taju.platform es la plataforma web MERN de **TaJú**, taller de corte y grabado láser en Neiva (Huila) que produce papelería y objetos personalizados para celebraciones y eventos. Cubre la Vitrina (landing pública), el catálogo, el módulo parametrizado de Pedidos con seguimiento del cliente, y el panel interno de Taller.
 
 Fuente de verdad completa: `AGENTS.md` (convenciones, riesgos, dominio) y `ARCHITECTURE.md` (arquitectura del server, seguridad, despliegue). Este archivo es un resumen operativo para sugerencias de Copilot; ante cualquier discrepancia, `AGENTS.md` gana.
 
