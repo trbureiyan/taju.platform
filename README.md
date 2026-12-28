@@ -1,4 +1,4 @@
-<img width="2560" height="1280" alt="Tajú: catálogo, pedidos y taller en una sola plataforma" src=".github/banners/encabezado.png" />
+<img width="2560" height="1280" alt="taju/platform: tarjeta de un pedido en producción" src=".github/banners/encabezado.png" />
 
 Plataforma web para **TaJú** — taller de corte y grabado láser en Neiva (Huila) que produce
 papelería y objetos personalizados para celebraciones y eventos. Centraliza la exhibición del
@@ -11,7 +11,7 @@ Proyecto Integrador II | Ingeniería de Software, Universidad Surcolombiana.
 
 ---
 
-<img width="2560" height="400" alt="Stack" src=".github/banners/divisor-stack.png" />
+<img width="2560" height="400" alt="Stack de tecnologías" src=".github/banners/divisor-stack.png" />
 
 ## Stack
 
