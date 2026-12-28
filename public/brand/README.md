@@ -11,7 +11,7 @@ Salen del PDF vectorial oficial (Adobe Illustrator, `LOGO TAJU VERSIONES`, dicie
 | `taju-vertical.svg`, `-blanco`, `-tinta` | Variante apilada |
 | `taju-isotipo.svg`, `-blanco`, `-tinta` | Solo el gato |
 | `taju-nombre.svg`, `-blanco` | Solo "TaJú" |
-| `taju-favicon.svg`, `taju-favicon-180.png` | Primer plano de la cara (derivado, no viene en el PDF) |
+| `taju-favicon.svg`, `taju-favicon-180.png` | Cabeza completa del gato sobre morado (derivada del isotipo, no viene en el PDF) |
 
 `-blanco` va sobre morado o tinta. `-tinta` es una sola tinta, para sello, estampado o láser.
 
