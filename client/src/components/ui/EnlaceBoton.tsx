@@ -22,7 +22,7 @@ export function EnlaceBoton({
   const estilos = {
     primario: 'bg-accion text-accion-texto hover:bg-accion-hover',
     secundario: 'bg-accion-sec-fondo text-accion-sec-texto border border-accion-sec-borde hover:bg-superficie-elevada',
-    'sobre-contexto': 'text-contexto-texto border border-contexto-texto hover:bg-contexto-texto hover:text-contexto',
+    'sobre-contexto': 'text-contexto-texto border border-contexto-texto hover:bg-contexto-texto/10',
   }[variante]
 
   return (

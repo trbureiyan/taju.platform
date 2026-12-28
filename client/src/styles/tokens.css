@@ -10,7 +10,7 @@
 
   /* Morado TaJu - 500 del PDF oficial (CMYK 53 81 0 0). El turquesa (#70CECC) queda solo en el delantal del gato */
   --morado-100: #F4ECF7;
-  --morado-300: #D9C2E5;
+  --morado-200: #E7D7EF;
   --morado-500: #853DA2;
   --morado-700: #632C7A;
   --morado-900: #3D1A4C;
@@ -180,7 +180,7 @@
 /* los cuatro con tinta encima pasan AA - rosa queda fuera porque no puede ser estructural */
 :root {
   --familia-toppers-fondo: var(--amarillo-300);
-  --familia-superficies-fondo: var(--morado-300);
+  --familia-superficies-fondo: var(--morado-200);
   --familia-senaletica-fondo: var(--amarillo-100);
   --familia-papeleria-fondo: var(--morado-100);
 }
