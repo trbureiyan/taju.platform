@@ -79,7 +79,7 @@ Reglas obligatorias antes de crear o modificar cualquier componente visual.
 
 | Regla |
 |---|
-| Texto sobre color de marca siempre en tinta (`--tinta-900`). Nunca blanco sobre `--accion` ni `--contexto`. |
+| Sobre amarillo (acción) texto en tinta; sobre morado (contexto) texto blanco. Nunca blanco sobre amarillo. |
 | No usar la paleta cruda de Tailwind (`bg-yellow-400`, `text-gray-600`, etc.). Todo vía tokens semánticos. |
 | No usar hexadecimales literales en componentes. Solo dentro de `tokens.css`. |
 | Espaciado solo de la escala base 4: 1, 2, 3, 4, 6, 8, 12, 16, 24. Nada arbitrario. |
@@ -87,19 +87,19 @@ Reglas obligatorias antes de crear o modificar cualquier componente visual.
 | Foco visible en todo elemento interactivo. No anular `outline: none` sin sustituto. |
 | Cifras tabulares en precios y medidas (`font-variant-numeric: tabular-nums`). |
 | Solo una acción primaria por pantalla. |
-| Turquesa es color de contexto, nunca de acción. |
+| Morado es color de contexto (texto blanco encima), nunca de acción. |
 | Rosa máximo una aparición por pantalla, nunca en elementos estructurales ni de sistema. |
 
 > [!CAUTION]
-> **Verona** es la serif del wordmark, comercial y sin licencia web. El logotipo existe como trazado vectorial en `public/brand/`. **Nunca componer texto vivo en Verona** ni declararla en CSS.
+> El nombre del logo viene trazado en `public/brand/`. **Nunca componer texto vivo que lo imite.**
 
 **Tipografía:** Poppins (400, 500, 600) para todo; JetBrains Mono para códigos de pedido e identificadores. Ambas por Google Fonts.
 
-**Activos de marca** en `public/brand/`: `taju-isotipo.svg` (símbolo solo, <120px de ancho o favicon), `taju-isotipo-monocromático.svg` (fondos oscuros), `taju-imagotipo.svg` (uso general), `taju-imagotipo-v2.svg` (variante vertical), `taju-logotipo-completo.svg`, `taju-logotipo-only-taju.svg`. Nunca editar estos archivos.
+**Activos de marca** en `public/brand/`, ver su README. Nunca editar los trazos a mano.
 
 **Iconos:** Lucide React, trazo uniforme de 2px. No mezclar sets ni incrustar SVG sueltos de origen distinto.
 
-**Mascota:** fuera de esta versión del proyecto (decisión de TaJú, 2026-09-27). Ningún componente la usa ni le reserva espacio, aunque `.docs/branding/` le asigne poses.
+**Mascota:** el gato entra como parte del logo; las poses sueltas siguen fuera (decisión de TaJú, 2026-09-27).
 
 **En `components/admin/` (panel Taller):** sin acento rosa. Criterio rector: legibilidad operativa bajo presión de entrega.
 

@@ -12,7 +12,7 @@ export function Nav() {
         {/* 32px de alto, por encima del umbral de 120px de ancho donde tocaria el isotipo solo */}
         <Link to="/" aria-label="TaJú — inicio">
           {/* el SVG tiene viewBox cuadrado con aire arriba y abajo: object-cover recorta ese aire sin editar el archivo de marca */}
-          <img src="/brand/taju-imagotipo.svg" alt="TaJú" className="w-36 h-12 object-cover" />
+          <img src="/brand/taju-compacto.svg" alt="TaJú" className="w-36 h-12 object-contain object-left" />
         </Link>
 
         <nav className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">

@@ -1,19 +1,19 @@
 /* === Primitivos | Capa 1 ===================================================== */
 
 :root {
-  /* Amarillo TaJu */
-  --amarillo-100: #FDF8E7;
-  --amarillo-300: #FAE79E;
-  --amarillo-500: #F5D447;
-  --amarillo-700: #BD9E27;
-  --amarillo-900: #A7912F;
+  /* Amarillo TaJu - el 500 sale del PDF oficial del logo (CMYK 0 22 92 2); las gradaciones son derivadas */
+  --amarillo-100: #FEF8E3;
+  --amarillo-300: #FBE08D;
+  --amarillo-500: #F6C21B;
+  --amarillo-700: #DCA90A;
+  --amarillo-900: #977619;
 
-  /* Turquesa TaJu */
-  --turquesa-100: #EAF7F8;
-  --turquesa-300: #B8E2E5;
-  --turquesa-500: #7CC9CF;
-  --turquesa-700: #4A9AA1;
-  --turquesa-900: #2E6B70;
+  /* Morado TaJu - 500 del PDF oficial (CMYK 53 81 0 0). El turquesa (#70CECC) queda solo en el delantal del gato */
+  --morado-100: #F4ECF7;
+  --morado-200: #E7D7EF;
+  --morado-500: #853DA2;
+  --morado-700: #632C7A;
+  --morado-900: #3D1A4C;
 
   /* Rosa TaJu */
   --rosa-300: #F9C9DD;
@@ -83,7 +83,8 @@
   --sombra-sm: 0 1px 2px rgba(43, 43, 42, 0.06);
   --sombra-md: 0 4px 12px rgba(43, 43, 42, 0.08);
   --sombra-lg: 0 12px 32px rgba(43, 43, 42, 0.12);
-  --sombra-foco: 0 0 0 3px rgba(245, 212, 71, 0.55);
+  /* doble anillo: el blanco separa sobre morado y tinta, el morado marca sobre claro */
+  --sombra-foco: 0 0 0 2px #FFFFFF, 0 0 0 4px #853DA2;
 
   /* Movimiento */
   --duracion-rapida: 120ms;
@@ -115,7 +116,7 @@
   /* Superficies */
   --superficie-base: var(--tinta-000);
   --superficie-calida: var(--amarillo-100);
-  --superficie-fria: var(--turquesa-100);
+  --superficie-fria: var(--morado-100);
   --superficie-elevada: var(--tinta-000);
   --superficie-hundida: var(--tinta-100);
   --superficie-invertida: var(--tinta-900); /* footer - tinta no es color de marca de relleno, blanco encima da 14.17 */
@@ -143,10 +144,11 @@
   --accion-sec-borde: var(--tinta-900);
   --accion-sec-texto: var(--tinta-900);
 
-  /* Contexto y orientacion — turquesa no es color de accion */
-  --contexto-fondo: var(--turquesa-500);
-  --contexto-fondo-suave: var(--turquesa-100);
-  --contexto-texto: var(--tinta-900);
+  /* Contexto y orientacion — morado no es color de accion */
+  --contexto-fondo: var(--morado-500);
+  --contexto-fondo-suave: var(--morado-100);
+  --contexto-texto: var(--tinta-000);
+  --contexto-suave-texto: var(--tinta-900);
 
   /* Acento afectivo — maximo una vez por pantalla, nunca en elementos estructurales */
   --acento-fondo: var(--rosa-500);
@@ -165,7 +167,7 @@
   /* Formulario */
   --campo-fondo: var(--tinta-000);
   --campo-borde: var(--tinta-300);
-  --campo-borde-foco: var(--amarillo-700);
+  --campo-borde-foco: var(--morado-500);
   --campo-borde-error: var(--error-500);
   --campo-texto: var(--tinta-900);
   --campo-marcador: var(--tinta-500);
@@ -178,9 +180,9 @@
 /* los cuatro con tinta encima pasan AA - rosa queda fuera porque no puede ser estructural */
 :root {
   --familia-toppers-fondo: var(--amarillo-300);
-  --familia-superficies-fondo: var(--turquesa-300);
+  --familia-superficies-fondo: var(--morado-200);
   --familia-senaletica-fondo: var(--amarillo-100);
-  --familia-papeleria-fondo: var(--turquesa-100);
+  --familia-papeleria-fondo: var(--morado-100);
 }
 
 /* === Estados de pedido ======================================================= */
@@ -193,8 +195,8 @@
   --pedido-revision-fondo: var(--info-100);
   --pedido-revision-texto: var(--info-500);
 
-  --pedido-confirmado-fondo: var(--turquesa-100);
-  --pedido-confirmado-texto: var(--turquesa-900);
+  --pedido-confirmado-fondo: var(--morado-100);
+  --pedido-confirmado-texto: var(--morado-700);
 
   --pedido-produccion-fondo: var(--amarillo-100);
   /* [!] amarillo-900 sobre amarillo-100 da ~3.5:1, no alcanza WCAG AA (4.5:1 min texto pequeno) */

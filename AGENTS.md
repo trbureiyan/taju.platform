@@ -146,7 +146,7 @@ Document known landmines here. Be specific: name the files, describe the behavio
 - **Zod v4 — `error.flatten()` removido**: `ZodError.prototype.flatten()` no existe en v4. Reemplazar con `z.flattenError(error)`. Cualquier código nuevo que acceda a errores Zod debe usar la función standalone.
 - **Render dormido / despertador**: `useDespertarServidor` (montado en `Layout`) pega a `origen + '/health'` una vez por carga. `/health` cuelga de la raíz del servidor, no de `/api`: concatenar a `VITE_API_URL` da 404. Es la red de seguridad de `keep-alive.yml` (que GitHub desactiva tras 60 días sin push); no borrar uno asumiendo que el otro alcanza.
 - **Reduced-motion con `motion`**: usar `useMedia('(prefers-reduced-motion: reduce)')`, no `useReducedMotion()` de motion, que cachea la preferencia a nivel de módulo (no reacciona a cambios y rompe los tests que simulan la media query). `MotionConfig reducedMotion="user"` en `App.tsx` cubre las transformaciones.
-- **SVG de marca con viewBox cuadrado**: `taju-imagotipo.svg` es 384×384 con aire arriba y abajo; a altura fija se ve diminuto. Se recorta con `object-cover` y ancho/alto fijos (ver `Nav.tsx`). No editar el archivo: re-exportarlo es trabajo pendiente de marca.
+- **Logo en el encabezado**: `Nav.tsx` usa `taju-compacto.svg`, recortado al trazo, con `object-contain` y ancho/alto fijos. No editar el archivo a mano; se re-exporta desde el PDF oficial.
 - **Catálogo en el cliente**: `useCatalogo()` trae todo `/productos` una vez y guarda el último resultado en memoria (volver del detalle pinta al instante). Esa cache va atada al token: con sesión de administrador la respuesta incluye productos inactivos, así que un cambio de sesión la descarta y vuelve a pedir; cualquier cache nueva de datos del servidor debe seguir la misma regla, y no se pasan datos del servidor por `location.state` (el historial sobrevive al logout; el detalle pinta al instante con `productoEnCatalogo`); familia, búsqueda, orden y ocasión se filtran en el cliente y viven en la URL (`useFiltrosCatalogo`). Diseñado para 30 a 100 productos: si el catálogo pasa de ~100, mover búsqueda y paginación al servidor. `lib/api.ts` lanza `ErrorApi` con el código HTTP; una caída de red llega como `TypeError`, no como `ErrorApi`.
 - **Mis pedidos en el cliente**: `useMisPedidos()` y `usePedido()` calcan el mismo patrón de `useCatalogo`/`useProducto` (cache en memoria atada al token, `pedidoEnMemoria(id)` pinta el detalle al instante desde la lista de la sesión). El server nunca manda `actor` en `historialEstados` al cliente (`getMisPedidos`/`getPedidoById` proyectan sin ese campo); si se agrega un campo nuevo al historial que el taller no quiera exponer, sumarlo a la misma proyección. `codigoPedido()` (`lib/pedido.ts`) es el único lugar que deriva el código `TJ-XXXXXX`; el panel de Taller y el cliente lo llaman a partir del mismo `_id`, nunca lo formatean por su cuenta. El cliente cancela solo en `recibido` y `en_revision` y sin anticipo registrado (con dinero de por medio se habla por WhatsApp; `AccionesPedido` espeja `ESTADOS_CANCELABLES_POR_CLIENTE` del server); `usePedido().reemplazar` pinta el pedido devuelto por el PATCH sin recargar y lo cambia en la cache en memoria (`actualizarEnMemoria`, atada al token) para que la lista y el detalle no vuelvan al estado viejo, y de ese error solo el 409 muestra el texto del server, el resto usa un mensaje propio.
 - **eslint-plugin-react-hooks@7 — `set-state-in-effect`**: Nueva regla que bloquea `setState` síncrono dentro del cuerpo del `useEffect`. Ya no quedan usos suprimidos: `useCatalogo.ts` deriva el estado inicial de la cache y resetea durante el render cuando cambia el token, y `ProductoDetailPage.tsx` se remonta con `key={id}` al cambiar de producto. Preferir esos dos patrones; si un caso nuevo de verdad necesita `setState` síncrono en el efecto, suprimir con `// eslint-disable-next-line react-hooks/set-state-in-effect` y documentar el motivo.
@@ -221,6 +221,9 @@ El catálogo sirve a cliente final (unidad, alta carga emocional, necesita acomp
 
 Fuente única de verdad: `.docs/branding/04-tokens-de-diseno.md`. Los valores viven como CSS custom properties en `client/src/styles/tokens.css`, consumidas por Tailwind en `client/tailwind.config.js` via `var(--…)`. Estos dos archivos deben coincidir con el doc de tokens.
 
+> [!NOTE]
+> Marca nueva (2026-12): la paleta y el logo de `tokens.css` y `public/brand/` prevalecen sobre `.docs/branding/02` y `04` mientras esos documentos no se actualicen. No revertir el código para que coincida con ellos.
+
 **No copiar valores de tokens a este archivo.** Duplicar la tabla aquí garantiza que se desincronice del CSS. Para cualquier valor concreto, leer el archivo de tokens.
 
 Arquitectura de dos capas: primitivas (`--amarillo-500`, `--space-4`) y semánticas (`--accion-fondo`, `--texto-principal`). **Los componentes consumen solo la capa semántica.** Si un componente necesita una primitiva, falta un token semántico: crearlo, no usar la primitiva.
@@ -232,7 +235,7 @@ Invariantes verificables:
 
 | Regla |
 |---|
-| Texto sobre color de marca siempre en tinta (`--tinta-900`). No usar blanco sobre el color de acción ni el de contexto. |
+| Sobre amarillo (acción) texto en tinta; sobre morado (contexto) texto blanco. Nunca blanco sobre amarillo. |
 | No usar la paleta cruda de Tailwind (`bg-yellow-400`, `text-gray-600`, etc.). Todo a través de tokens semánticos. |
 | No usar hexadecimales literales en componentes. Solo dentro del archivo de tokens. |
 | Espaciado solo de la escala base 4. Valores admitidos: 1, 2, 3, 4, 6, 8, 12, 16, 24. Nada arbitrario. |
@@ -243,24 +246,15 @@ Invariantes verificables:
 Tipografía: **Poppins** (400, 500, 600) para todo, **JetBrains Mono** para códigos de pedido e identificadores. Ambas por Google Fonts.
 
 > [!CAUTION]
-> **Verona** es la serif del wordmark. Es comercial y sin licencia web. El logotipo existe como trazado vectorial en `public/brand/`, por lo que reproducirlo es válido. **Nunca componer texto vivo en Verona** ni declararla en CSS.
+> El nombre del logo viene trazado en `public/brand/`. **Nunca componer texto vivo que lo imite.**
 
-Solo una acción primaria por pantalla. El turquesa es color de contexto, nunca de acción. El rosa es acento afectivo, máximo una aparición por pantalla, nunca en elementos estructurales ni de sistema.
+Solo una acción primaria por pantalla. El morado es color de contexto, nunca de acción. El turquesa solo vive en el delantal del gato. El rosa es acento afectivo, máximo una aparición por pantalla, nunca en elementos estructurales ni de sistema.
 
-La mascota queda fuera de esta versión del proyecto (decisión de TaJú, 2026-09-27): ningún componente la usa ni le reserva espacio, aunque `.docs/branding/` le asigne poses. En el panel de Taller (admin) no se usa el acento rosa. El criterio ahí es legibilidad operativa bajo presión de entrega.
+El gato entra como parte del logo. Las poses sueltas de la mascota siguen fuera (decisión de TaJú, 2026-09-27): ningún componente las usa ni les reserva espacio. En el panel de Taller (admin) no se usa el acento rosa. El criterio ahí es legibilidad operativa bajo presión de entrega.
 
 Activos de marca en `public/brand/`:
 
-| Archivo | Uso |
-|---|---|
-| `taju-isotipo.svg` | Solo el simbolo — usar por debajo de 120px de ancho o en favicon |
-| `taju-isotipo-monocromático.svg` | Fondos oscuros o estampado |
-| `taju-imagotipo.svg` | Simbolo + wordmark — uso general |
-| `taju-imagotipo-v2.svg` | Variante vertical (isotipo arriba, wordmark abajo) |
-| `taju-logotipo-completo.svg` | Logotipo completo |
-| `taju-logotipo-only-taju.svg` | Solo el texto "taju" |
-
-Regla: por debajo de 120px usar `taju-isotipo.svg`, nunca el imagotipo completo. El favicon en `index.html` apunta a `/brand/taju-isotipo.svg`.
+Ver `public/brand/README.md`. Encabezados: `taju-compacto.svg`. Fondos oscuros o morados: variantes `-blanco`. Favicon: `taju-favicon.svg`.
 
 Iconos: **Lucide React** (`lucide-react`). Trazo uniforme de 2px que combina con el contorno del logotipo. No mezclar sets ni incrustar SVG sueltos de origen distinto. Excepción: el botón flotante de WhatsApp usa el logo oficial como imagen estática en `public/terceros/whatsapp.svg` (Lucide no trae iconos de marca y el logo lleva sus colores, que no pueden ir como hexadecimales en un componente).
 

@@ -8,7 +8,7 @@ import { contenidoDe } from '../vitrina/contenido'
  */
 export function AntesDePedir({ familia }: { familia: Familia }) {
   return (
-    <section aria-label="Antes de pedir" className="rounded-tarjeta bg-contexto-suave text-contexto-texto p-6 flex flex-col gap-3">
+    <section aria-label="Antes de pedir" className="rounded-tarjeta bg-contexto-suave text-contexto-suave-texto p-6 flex flex-col gap-3">
       <h2 className="font-semibold">Antes de pedir, ten a mano</h2>
       <ul className="flex flex-col gap-2">
         {contenidoDe(familia).necesitamos.map((dato) => (

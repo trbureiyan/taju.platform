@@ -35,6 +35,7 @@ export default {
           DEFAULT: 'var(--contexto-fondo)',
           suave: 'var(--contexto-fondo-suave)',
           texto: 'var(--contexto-texto)',
+          'suave-texto': 'var(--contexto-suave-texto)',
         },
         acento: 'var(--acento-fondo)',
         familia: {

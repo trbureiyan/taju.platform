@@ -50,7 +50,7 @@ function Linea({ etiqueta, valor, reducido }: { etiqueta: string; valor: string 
             >
               {valor}
             </m.span>
-            <Check aria-hidden="true" size={16} className="mt-1 shrink-0 text-contexto-texto" />
+            <Check aria-hidden="true" size={16} className="mt-1 shrink-0 text-contexto-suave-texto" />
           </>
         )}
       </dd>
