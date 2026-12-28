@@ -74,7 +74,7 @@ export function HeroMesa() {
           </m.div>
 
           <div className="bg-superficie-elevada rounded-lg shadow-md p-8 lg:p-12 flex flex-col items-start gap-6">
-            <img src="/brand/taju-imagotipo.svg" alt="TaJú" className="w-44 h-16 object-cover" />
+            <img src="/brand/taju-compacto.svg" alt="TaJú" className="w-44 h-16 object-contain object-left" />
             <h1 id="hero-titulo" className="text-h1 lg:text-display-xl text-texto-principal">
               Te ayudamos a pedir bien para que salga bien.
             </h1>

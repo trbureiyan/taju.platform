@@ -21,8 +21,8 @@ export function PrecioResumen({ precio }: { precio: Precio }) {
       <p className="text-sm font-semibold text-texto-principal precio">
         {`${formatearPesos(partes.valor)} c/u · desde ${partes.minimo} unidades`}
       </p>
-      {/* turquesa suave: es dato de contexto para el cliente profesional, no una accion */}
-      <span className="text-xs font-medium text-contexto-texto bg-contexto-suave px-2 py-1 rounded-full">
+      {/* contexto suave: es dato de contexto para el cliente profesional, no una accion */}
+      <span className="text-xs font-medium text-contexto-suave-texto bg-contexto-suave px-2 py-1 rounded-full">
         Por volumen
       </span>
     </div>

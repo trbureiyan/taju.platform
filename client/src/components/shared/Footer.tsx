@@ -22,8 +22,7 @@ export function Footer() {
       <div className="mx-auto grid w-full max-w-contenedor gap-8 px-4 py-12 md:grid-cols-2 lg:grid-cols-4">
         <section aria-labelledby="pie-marca" className="flex min-w-0 flex-col gap-3">
           <div className="flex items-center gap-4">
-            {/* el monocromatico viene en trazo oscuro: sobre tinta se invierte a blanco. 48px, por encima del minimo de 24 */}
-            <img src="/brand/taju-isotipo-monocromático.svg" alt="" className="h-12 w-12 brightness-0 invert" />
+            <img src="/brand/taju-isotipo-blanco.svg" alt="" className="h-12 w-12 object-contain" />
             <h2 id="pie-marca" className="font-semibold">
               TaJú · Papelería Creativa
             </h2>

@@ -221,6 +221,9 @@ El catálogo sirve a cliente final (unidad, alta carga emocional, necesita acomp
 
 Fuente única de verdad: `.docs/branding/04-tokens-de-diseno.md`. Los valores viven como CSS custom properties en `client/src/styles/tokens.css`, consumidas por Tailwind en `client/tailwind.config.js` via `var(--…)`. Estos dos archivos deben coincidir con el doc de tokens.
 
+> [!NOTE]
+> Marca nueva (2026-12): la paleta y el logo de `tokens.css` y `public/brand/` prevalecen sobre `.docs/branding/02` y `04` mientras esos documentos no se actualicen. No revertir el código para que coincida con ellos.
+
 **No copiar valores de tokens a este archivo.** Duplicar la tabla aquí garantiza que se desincronice del CSS. Para cualquier valor concreto, leer el archivo de tokens.
 
 Arquitectura de dos capas: primitivas (`--amarillo-500`, `--space-4`) y semánticas (`--accion-fondo`, `--texto-principal`). **Los componentes consumen solo la capa semántica.** Si un componente necesita una primitiva, falta un token semántico: crearlo, no usar la primitiva.
@@ -232,7 +235,7 @@ Invariantes verificables:
 
 | Regla |
 |---|
-| Texto sobre color de marca siempre en tinta (`--tinta-900`). No usar blanco sobre el color de acción ni el de contexto. |
+| Sobre amarillo (acción) texto en tinta; sobre morado (contexto) texto blanco. Nunca blanco sobre amarillo. |
 | No usar la paleta cruda de Tailwind (`bg-yellow-400`, `text-gray-600`, etc.). Todo a través de tokens semánticos. |
 | No usar hexadecimales literales en componentes. Solo dentro del archivo de tokens. |
 | Espaciado solo de la escala base 4. Valores admitidos: 1, 2, 3, 4, 6, 8, 12, 16, 24. Nada arbitrario. |
@@ -243,24 +246,15 @@ Invariantes verificables:
 Tipografía: **Poppins** (400, 500, 600) para todo, **JetBrains Mono** para códigos de pedido e identificadores. Ambas por Google Fonts.
 
 > [!CAUTION]
-> **Verona** es la serif del wordmark. Es comercial y sin licencia web. El logotipo existe como trazado vectorial en `public/brand/`, por lo que reproducirlo es válido. **Nunca componer texto vivo en Verona** ni declararla en CSS.
+> El nombre del logo viene trazado en `public/brand/`. **Nunca componer texto vivo que lo imite.**
 
-Solo una acción primaria por pantalla. El turquesa es color de contexto, nunca de acción. El rosa es acento afectivo, máximo una aparición por pantalla, nunca en elementos estructurales ni de sistema.
+Solo una acción primaria por pantalla. El morado es color de contexto, nunca de acción. El turquesa solo vive en el delantal del gato. El rosa es acento afectivo, máximo una aparición por pantalla, nunca en elementos estructurales ni de sistema.
 
-La mascota queda fuera de esta versión del proyecto (decisión de TaJú, 2026-09-27): ningún componente la usa ni le reserva espacio, aunque `.docs/branding/` le asigne poses. En el panel de Taller (admin) no se usa el acento rosa. El criterio ahí es legibilidad operativa bajo presión de entrega.
+El gato entra como parte del logo. Las poses sueltas de la mascota siguen fuera (decisión de TaJú, 2026-09-27): ningún componente las usa ni les reserva espacio. En el panel de Taller (admin) no se usa el acento rosa. El criterio ahí es legibilidad operativa bajo presión de entrega.
 
 Activos de marca en `public/brand/`:
 
-| Archivo | Uso |
-|---|---|
-| `taju-isotipo.svg` | Solo el simbolo — usar por debajo de 120px de ancho o en favicon |
-| `taju-isotipo-monocromático.svg` | Fondos oscuros o estampado |
-| `taju-imagotipo.svg` | Simbolo + wordmark — uso general |
-| `taju-imagotipo-v2.svg` | Variante vertical (isotipo arriba, wordmark abajo) |
-| `taju-logotipo-completo.svg` | Logotipo completo |
-| `taju-logotipo-only-taju.svg` | Solo el texto "taju" |
-
-Regla: por debajo de 120px usar `taju-isotipo.svg`, nunca el imagotipo completo. El favicon en `index.html` apunta a `/brand/taju-isotipo.svg`.
+Ver `public/brand/README.md`. Encabezados: `taju-compacto.svg`. Fondos oscuros o morados: variantes `-blanco`. Favicon: `taju-favicon.svg`.
 
 Iconos: **Lucide React** (`lucide-react`). Trazo uniforme de 2px que combina con el contorno del logotipo. No mezclar sets ni incrustar SVG sueltos de origen distinto. Excepción: el botón flotante de WhatsApp usa el logo oficial como imagen estática en `public/terceros/whatsapp.svg` (Lucide no trae iconos de marca y el logo lleva sus colores, que no pueden ir como hexadecimales en un componente).
 

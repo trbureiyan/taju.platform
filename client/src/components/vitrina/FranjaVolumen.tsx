@@ -37,7 +37,7 @@ export function FranjaVolumen() {
               </li>
             ))}
           </ul>
-          <EnlaceBoton to={rutaFamilia('superficies')} variante="secundario">
+          <EnlaceBoton to={rutaFamilia('superficies')} variante="sobre-contexto">
             Ver blondas y bases
           </EnlaceBoton>
         </div>
@@ -46,14 +46,14 @@ export function FranjaVolumen() {
           <h3 className="text-h3">Medidas de blondas y bases</h3>
           <table className="w-full text-left">
             <thead>
-              <tr className="border-b border-borde-fuerte text-sm">
+              <tr className="border-b border-contexto-texto/40 text-sm">
                 <th scope="col" className="py-2 font-medium">Medida</th>
                 <th scope="col" className="py-2 font-medium">Para una torta de</th>
               </tr>
             </thead>
             <tbody>
               {MEDIDAS.map(({ cm, referencia }) => (
-                <tr key={cm} className="border-b border-borde-fuerte">
+                <tr key={cm} className="border-b border-contexto-texto/40">
                   <td className="py-3 font-semibold medida">{cm} cm</td>
                   <td className="py-3">{referencia}</td>
                 </tr>
