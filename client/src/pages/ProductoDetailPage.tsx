@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useProducto } from '../hooks/useProducto'
@@ -30,6 +31,11 @@ function DetalleProducto({ id, inicial }: { id: string; inicial?: Producto }) {
   const { producto, estado, reintentar } = useProducto(id, inicial)
 
   const envoltura = 'w-full max-w-contenedor mx-auto px-4 py-12'
+
+  const nombre = producto?.nombre
+  useEffect(() => {
+    if (nombre) document.title = `${nombre} | TaJú`
+  }, [nombre])
 
   if (estado === 'cargando') {
     return (

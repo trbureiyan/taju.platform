@@ -4,6 +4,7 @@ import { Nav } from './Nav'
 import { Footer } from './Footer'
 import { BotonWhatsApp } from './BotonWhatsApp'
 import { ScrollAlInicio } from './ScrollAlInicio'
+import { TituloDePagina } from './TituloDePagina'
 import { useDespertarServidor } from '../../hooks/useDespertarServidor'
 
 // canal complementario en toda la app - nunca sustituye el registro de pedido en la plataforma (ver BotonWhatsApp)
@@ -31,6 +32,8 @@ export function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-superficie-base flex flex-col">
       <ScrollAlInicio />
+      {/* antes que <main>: asi la pagina que sabe mas (un producto) puede pisar el titulo generico */}
+      <TituloDePagina />
       <Nav />
       <main
         className={aSangre ? 'flex-1 w-full' : 'flex-1 w-full max-w-contenedor mx-auto px-4 py-8'}
