@@ -1,0 +1,5 @@
+# Solo pide a los buscadores no recorrer las pantallas privadas; no es una medida de seguridad.
+User-agent: *
+Disallow: /admin
+Disallow: /mis-pedidos
+Disallow: /pedido/
