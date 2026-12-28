@@ -4,8 +4,6 @@ Plataforma web para **TaJú** — taller de corte y grabado láser en Neiva (Hui
 papelería y objetos personalizados para celebraciones y eventos. Centraliza la exhibición del
 catálogo, la captura parametrizada de pedidos y la gestión interna de producción.
 
-Proyecto Integrador II | Ingeniería de Software, Universidad Surcolombiana.
-
 [![CI](https://github.com/trbureiyan/taju.platform/actions/workflows/ci.yml/badge.svg)](https://github.com/trbureiyan/taju.platform/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/trbureiyan/taju.platform/actions/workflows/codeql.yml/badge.svg)](https://github.com/trbureiyan/taju.platform/actions/workflows/codeql.yml)
 
@@ -84,9 +82,3 @@ Taller requieren rol `administrador`; cualquier acceso no autorizado recibe `401
 | GitGuardian                          | Escaneo de secretos hardcodeados en cada PR                                    |
 | Dependabot                           | Actualizaciones semanales de dependencias agrupadas por workspace               |
 | CodeRabbit                           | Revisión automática de PRs con contexto del dominio taju                       |
-
----
-
-## Equipo
-
-Manuel Felipe Rojas Yasnó · Brayan Toro Bustos · Carlos Esteban Pérez Roso

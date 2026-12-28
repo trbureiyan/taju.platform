@@ -15,7 +15,7 @@ Cumple con 2 necesidades operativas principales:
 1. **Catálogo y Recepción de Pedidos Personalizados (Cliente Final y Profesional)**: Permite a los clientes explorar productos organizados en 4 familias canónicas (`toppers`, `superficies`, `senaletica`, `papeleria`), configurar dimensiones base o personalizadas, especificar materiales/colores, adjuntar referencias visuales (JPG, PNG o WebP) y enviar solicitudes de pedido con cálculo de precios unitarios o por escalas de volumen.
 2. **Gestión de Taller y Control de Producción (Administrador)**: Panel operativo con tono neutro que gestiona el ciclo de vida de los pedidos mediante una máquina de estados lineal finita, confirmación obligatoria de dimensiones no estándar, asignación de fechas de entrega, gestión del catálogo/categorías y visualización de carga de trabajo.
 
-El proyecto se enmarca dentro del Proyecto Integrador II (PI-II), implementando integridad histórica estricta (requisito DA05) mediante snapshots de datos embebidos al momento de registrar pedidos.
+El proyecto implementa integridad histórica estricta (requisito DA05) mediante snapshots de datos embebidos al momento de registrar pedidos.
 
 ---
 
