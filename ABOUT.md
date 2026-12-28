@@ -2,7 +2,7 @@
 
 TaJú es un estudio de papelería creativa y decoración personalizada para fiestas y eventos en Neiva. Diseña y produce a pedido piezas únicas, como cake toppers, invitaciones, cajas, llaveros y recordatorios, cortadas y grabadas con láser sobre MDF y acrílico, con el nombre, la edad y el tema que elige cada cliente.
 
-El taller también hace laminados e impresiones de alta calidad, como pendones.
+TaJú también hace laminados e impresiones de alta calidad, como pendones.
 
 ## Proyecto y problemática (preliminar)
 
