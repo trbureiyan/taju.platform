@@ -21,6 +21,7 @@ describe('encabezado de las pantallas del panel', () => {
     )
     const fila = (await screen.findByRole('heading', { level: 1 })).parentElement!
     expect(fila).toHaveClass('flex')
+    expect(fila.className).not.toMatch(/\bflex-col(-reverse)?\b/)
     // el componente no agrega una caja propia: su boton es hijo de la fila
     expect(screen.getByRole('button', { name: 'Anotar pedido' }).parentElement).toHaveClass('contents')
     expect(fila).toContainElement(screen.getByRole('button', { name: 'Anotar pedido' }))

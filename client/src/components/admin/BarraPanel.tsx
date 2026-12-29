@@ -9,8 +9,8 @@ const SECCIONES: { a: string; texto: string; Icono: LucideIcon }[] = [
 ]
 
 const ENTRADA =
-  'flex min-h-boton min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-boton py-1.5 text-center text-[0.6875rem] font-medium whitespace-nowrap outline-none focus-visible:shadow-foco md:w-full md:flex-none'
-const REPOSO = 'text-contexto-texto hover:bg-white/10'
+  'flex min-h-boton min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-boton py-1 text-center text-[0.6875rem] font-medium whitespace-nowrap outline-none focus-visible:shadow-foco md:w-full md:flex-none'
+const REPOSO = 'text-contexto-texto hover:bg-contexto-texto/10'
 
 /** Navegación única del panel: barra angosta y fija a la izquierda; en celular, abajo. */
 export function BarraPanel() {
