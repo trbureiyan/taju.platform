@@ -84,7 +84,7 @@ describe('panel del pedido', () => {
     cargar(nombres.map((n, i) => de(`aaa11${i}`, n)))
     for (const n of nombres) await abrir(n)
     const vistas = pestanas().getAllByRole('button', { name: /^Ver / })
-    expect(vistas.map((b) => b.textContent)).toEqual(['Beto', 'Caro', 'Dani', 'Eli'])
+    expect(vistas.map((b) => b.textContent)).toEqual(['BetoAAA111', 'CaroAAA112', 'DaniAAA113', 'EliAAA114'])
   })
 
   it('desde el panel se registra el acuerdo y se cancela', async () => {
@@ -133,5 +133,14 @@ describe('panel del pedido', () => {
     await abrir('Laura')
     await userEvent.click(pestanas().getByRole('button', { name: /^Cerrar / }))
     expect(screen.getByRole('article')).toHaveFocus()
+  })
+
+  it('dos pedidos de un mismo nombre se distinguen en las pestañas: nombre completo y número', async () => {
+    cargar([{ ...de('aaa111', 'Ana María Ruiz'), numero: 56 }, { ...de('bbb222', 'Ana María Ruiz'), numero: 57 }])
+    const [primera, segunda] = await screen.findAllByRole('button', { name: /^Abrir pedido / })
+    await userEvent.click(primera)
+    await userEvent.click(segunda)
+    const vistas = pestanas().getAllByRole('button', { name: /^Ver / })
+    expect(vistas.map((b) => b.textContent)).toEqual(['Ana María Ruiz0056', 'Ana María Ruiz0057'])
   })
 })

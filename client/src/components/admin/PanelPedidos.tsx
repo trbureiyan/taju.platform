@@ -86,7 +86,6 @@ export function PanelPedidos({
         className="flex gap-1 overflow-x-auto border-b border-borde-sutil p-2"
       >
         {abiertos.map((p) => {
-          const nombre = p.contacto.nombre.split(' ')[0]
           const deQuien = `${codigoPedido(p)} de ${p.contacto.nombre}`
           const elegido = p._id === activo._id
           return (
@@ -99,9 +98,11 @@ export function PanelPedidos({
                 aria-label={`Ver ${deQuien}`}
                 aria-pressed={elegido}
                 onClick={() => onElegir(p._id)}
-                className={`min-h-boton cursor-pointer rounded-boton pl-3 text-sm outline-none focus-visible:shadow-foco ${elegido ? 'font-semibold' : ''}`}
+                className="flex min-h-boton cursor-pointer flex-col items-start justify-center rounded-boton py-1 pl-3 text-sm outline-none focus-visible:shadow-foco"
               >
-                {nombre}
+                {/* nombre y numero: dos clientes que se llaman igual, o dos pedidos de uno, no se confunden */}
+                <span className={`max-w-32 truncate ${elegido ? 'font-semibold' : ''}`}>{p.contacto.nombre}</span>
+                <span className="font-mono text-xs text-texto-secundario">{codigoPedido(p).replace('TJ-', '')}</span>
               </button>
               <button
                 type="button"
