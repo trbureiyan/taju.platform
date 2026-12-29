@@ -50,3 +50,33 @@ describe('tablero', () => {
     expect(accionDe(pedidoAdmin({ estado: 'entregado' }))).toBeNull()
   })
 })
+
+describe('orden por urgencia', () => {
+  const p = (_id: string, fechaEntrega: string | null, fechaDeseada: string | null = null, fechaSolicitud?: string) =>
+    pedidoAdmin({ _id, fechaEntrega, fechaDeseada, fechaSolicitud })
+  const orden = (...lista: ReturnType<typeof p>[]) => [...lista].sort(porUrgencia).map((x) => x._id)
+
+  it('un compromiso vencido va antes que una solicitud más antigua sin acuerdo', () => {
+    expect(orden(p('solicitud', null, '2026-12-24T15:00:00.000Z'), p('acuerdo', '2026-12-28T13:00:00.000Z'))).toEqual(['acuerdo', 'solicitud'])
+  })
+
+  it('acordados, luego pedidos y al final sin fecha, cada grupo por fecha', () => {
+    expect(
+      orden(
+        p('sin', null),
+        p('pide-tarde', null, '2027-01-09T15:00:00.000Z'),
+        p('proximo', '2027-01-05T15:00:00.000Z'),
+        p('pide-antes', null, '2026-12-30T15:00:00.000Z'),
+        p('vencido', '2026-12-20T15:00:00.000Z'),
+      ),
+    ).toEqual(['vencido', 'proximo', 'pide-antes', 'pide-tarde', 'sin'])
+  })
+
+  it('a igual fecha manda quien pidió primero, sin depender del orden de llegada', () => {
+    const f = '2027-01-05T15:00:00.000Z'
+    const a = p('a', f, null, '2026-12-02T15:00:00.000Z')
+    const b = p('b', f, null, '2026-12-01T15:00:00.000Z')
+    expect(orden(a, b)).toEqual(['b', 'a'])
+    expect(orden(b, a)).toEqual(['b', 'a'])
+  })
+})

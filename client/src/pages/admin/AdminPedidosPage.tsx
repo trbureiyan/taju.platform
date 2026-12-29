@@ -9,6 +9,8 @@ import { useSnackbar } from '../../components/ui/Snackbar'
 import { AcuerdoDialog } from '../../components/admin/AcuerdoDialog'
 import { AnotarPedido } from '../../components/admin/AnotarPedido'
 import { TarjetaTaller } from '../../components/admin/TarjetaTaller'
+import { DetallePedido } from '../../components/admin/DetallePedido'
+import { useAhora } from '../../hooks/useAhora'
 import { codigoPedido, normalizarPedido } from '../../lib/pedido'
 import {
   SIGUIENTE_ESTADO,
@@ -44,6 +46,7 @@ export function AdminPedidosPage() {
   const [paginaCerrados, setPaginaCerrados] = useState<number | null>(null)
   const [cargandoCerrados, setCargandoCerrados] = useState(false)
   const { avisar } = useSnackbar()
+  const ahora = useAhora()
   // tras un 403, lo que llegue de una carga anterior no vuelve a pintar datos
   const sinPermiso = useRef(false)
 
@@ -176,7 +179,6 @@ export function AdminPedidosPage() {
     )
   }
 
-  const ahora = new Date()
   const cumple: Record<Filtro, (p: PedidoAdmin) => boolean> = {
     todos: () => true,
     atrasados: (p) => esAtrasado(p, ahora),
@@ -283,10 +285,17 @@ export function AdminPedidosPage() {
               </h2>
               <ul className="divide-y divide-borde-sutil text-sm">
                 {cerrados.map((p) => (
-                  <li key={p._id} className="flex flex-wrap gap-x-4 py-2 text-texto-secundario">
-                    <span className="font-mono">{codigoPedido(p)}</span>
-                    <span className="text-texto-principal [overflow-wrap:anywhere]">{p.contacto.nombre}</span>
-                    <span className="ml-auto">{ETIQUETAS_ESTADO[p.estado]}</span>
+                  <li key={p._id} className="text-texto-secundario [overflow-wrap:anywhere]">
+                    <details>
+                      <summary className="flex min-h-boton cursor-pointer flex-wrap items-center gap-x-4 rounded-boton py-2 outline-none focus-visible:shadow-foco">
+                        <span className="font-mono">{codigoPedido(p)}</span>
+                        <span className="min-w-0 text-texto-principal">{p.contacto.nombre}</span>
+                        <span className="ml-auto">{ETIQUETAS_ESTADO[p.estado]}</span>
+                      </summary>
+                      <div className="flex flex-col items-start gap-1 pb-3">
+                        <DetallePedido pedido={p} />
+                      </div>
+                    </details>
                   </li>
                 ))}
               </ul>

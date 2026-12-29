@@ -62,10 +62,18 @@ export function fechaDeTarjeta(p: PedidoAdmin, ahora: Date): { texto: string; to
   return { texto: diaConSemana(entrega), tono: 'normal' }
 }
 
-/** Primero lo acordado más próximo (lo atrasado queda arriba), luego lo pedido, y al final lo que no tiene fecha. */
+// compromiso acordado, solicitud con fecha y solicitud sin fecha no se mezclan: una promesa pesa mas que un deseo
+const grupoDe = (p: PedidoAdmin) => (p.fechaEntrega ? 0 : p.fechaDeseada ? 1 : 2)
+
+/** Primero lo acordado (lo atrasado queda arriba), luego lo pedido y al final lo sin fecha; a igual fecha, quien pidio antes. */
 export function porUrgencia(a: PedidoAdmin, b: PedidoAdmin): number {
-  const clave = (p: PedidoAdmin) => p.fechaEntrega ?? p.fechaDeseada ?? '9999'
-  return clave(a).localeCompare(clave(b))
+  const fecha = (p: PedidoAdmin) => p.fechaEntrega ?? p.fechaDeseada ?? ''
+  return (
+    grupoDe(a) - grupoDe(b) ||
+    fecha(a).localeCompare(fecha(b)) ||
+    a.fechaSolicitud.localeCompare(b.fechaSolicitud) ||
+    a._id.localeCompare(b._id)
+  )
 }
 
 export type Accion = { tipo: 'contactar' | 'avanzar' | 'completar'; texto: string }
@@ -79,11 +87,11 @@ const TEXTO_AVANZAR: Partial<Record<EstadoPedido, string>> = {
 }
 
 /** La única acción principal de la tarjeta; null en un pedido cerrado. */
-export function accionDe(p: PedidoAdmin): Accion | null {
+export function accionDe(p: PedidoAdmin, ahora = new Date()): Accion | null {
   if (estaSinContactar(p)) return { tipo: 'contactar', texto: 'Ya le escribí' }
   const siguiente = SIGUIENTE_ESTADO[p.estado]
   if (!siguiente) return null
-  if (faltantesParaAvanzar(p, siguiente).length === 0) return { tipo: 'avanzar', texto: TEXTO_AVANZAR[p.estado]! }
+  if (faltantesParaAvanzar(p, siguiente, ahora).length === 0) return { tipo: 'avanzar', texto: TEXTO_AVANZAR[p.estado]! }
   if (siguiente === 'en_produccion') return { tipo: 'completar', texto: 'Registrar anticipo' }
   if (!p.fechaEntrega) return { tipo: 'completar', texto: 'Poner fecha' }
   if (p.entrega.metodo === 'domicilio' && !soloVisible(p.entrega.detalle)) return { tipo: 'completar', texto: 'Poner dirección' }
