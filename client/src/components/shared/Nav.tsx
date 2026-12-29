@@ -20,17 +20,9 @@ export function Nav() {
           {autenticado ? (
             <>
               {usuario?.rol === 'administrador' && (
-                <>
-                  <Link to="/admin" className="text-sm text-texto-secundario hover:text-texto-principal transition-colors">
-                    Catálogo (admin)
-                  </Link>
-                  <Link to="/admin/pedidos" className="text-sm text-texto-secundario hover:text-texto-principal transition-colors">
-                    Pedidos (admin)
-                  </Link>
-                  <Link to="/admin/calendario" className="text-sm text-texto-secundario hover:text-texto-principal transition-colors">
-                    Calendario
-                  </Link>
-                </>
+                <Link to="/admin/pedidos" className="text-sm text-texto-secundario hover:text-texto-principal transition-colors">
+                  Panel del taller
+                </Link>
               )}
               {usuario?.rol === 'cliente' && (
                 <EnlaceRodante to="/mis-pedidos">Mis pedidos</EnlaceRodante>
