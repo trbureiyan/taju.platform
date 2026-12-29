@@ -19,7 +19,7 @@ describe('TarjetaPedido', () => {
     renderizar(p)
 
     expect(screen.getByText('Topper luna')).toBeInTheDocument()
-    expect(screen.getByText(codigoPedido('abc123'))).toBeInTheDocument()
+    expect(screen.getByText(codigoPedido({ _id: 'abc123' }))).toBeInTheDocument()
     expect(screen.getByText('En producción')).toBeInTheDocument()
     const enlaces = screen.getAllByRole('link')
     expect(enlaces).toHaveLength(1)

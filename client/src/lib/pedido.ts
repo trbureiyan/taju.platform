@@ -2,13 +2,13 @@ import { FLUJO_PEDIDO, type EstadoPedido, type Pedido, type PedidoAdmin } from '
 
 /**
  * Código de pedido para nombrar el mismo pedido por WhatsApp entre cliente y taller.
- * [DECISION] derivado del _id (opción A), no secuencial - evita tocar crearPedido, la transacción de
- * idempotencia y el modelo. Ver docs/superpowers/specs/2026-09-27-mis-pedidos-design.md §2.1.
- * @param id - `_id` de Mongo del pedido.
- * @returns `TJ-` + los últimos 6 caracteres del id en mayúscula, ej. `TJ-3F9A2C`.
+ * [DECISION] es el consecutivo del servidor. Los pedidos anteriores no lo tienen y conservan el código
+ * derivado del _id, el que el cliente ya recibió.
+ * @param pedido - Pedido con su `_id` y, si es posterior a la numeración, su `numero`.
+ * @returns `TJ-0482`, o `TJ-` + los últimos 6 caracteres del id en mayúscula si no hay número.
  */
-export function codigoPedido(id: string): string {
-  return `TJ-${id.slice(-6).toUpperCase()}`
+export function codigoPedido({ _id, numero }: { _id: string; numero?: number }): string {
+  return numero ? `TJ-${String(numero).padStart(4, '0')}` : `TJ-${_id.slice(-6).toUpperCase()}`
 }
 
 // unica fuente del mensaje de "lo proximo que el cliente necesita saber" - lista junto a ETIQUETAS_ESTADO

@@ -6,7 +6,7 @@ import { ESTADOS_PEDIDO } from '../types'
 
 describe('codigoPedido', () => {
   it('deriva TJ- + los ultimos 6 caracteres del id en mayuscula', () => {
-    expect(codigoPedido('64f1a2b3c4d5e6f7a8b93f9a2c')).toBe('TJ-3F9A2C')
+    expect(codigoPedido({ _id: '64f1a2b3c4d5e6f7a8b93f9a2c' })).toBe('TJ-3F9A2C')
   })
 })
 
@@ -64,5 +64,15 @@ describe('normalizarPedido', () => {
   it('el resumen de un pedido antiguo no lanza y omite lo que no se sabe', () => {
     const lineas = resumenDesdePedido(normalizarPedido(antiguo(pedido({}))))
     expect(lineas.find((l) => l.clave === 'celular')).toMatchObject({ valor: null })
+  })
+})
+
+describe('codigoPedido | numero corto', () => {
+  it('usa el numero del pedido, con ceros hasta cuatro cifras', () => {
+    expect(codigoPedido({ _id: '64f1a2b3c4d5e6f7a8b93f9a2c', numero: 482 })).toBe('TJ-0482')
+  })
+
+  it('no recorta un numero mayor de cuatro cifras', () => {
+    expect(codigoPedido({ _id: 'x', numero: 12345 })).toBe('TJ-12345')
   })
 })

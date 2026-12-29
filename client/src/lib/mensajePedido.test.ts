@@ -14,7 +14,7 @@ describe('mensajeResumenPedido', () => {
 
     const texto = mensajeResumenPedido(p)
 
-    expect(texto).toContain(codigoPedido('abc123'))
+    expect(texto).toContain(codigoPedido({ _id: 'abc123' }))
     expect(texto).toContain('Producto: Topper luna')
     expect(texto).toContain('Medida: 22 cm')
     expect(texto).toMatch(/Fecha deseada: sábado, 12 de diciembre/)
@@ -39,6 +39,6 @@ describe('mensajeResumenPedido', () => {
 describe('mensajeAlCliente', () => {
   it('saluda por el nombre y nombra la solicitud por su codigo', () => {
     const texto = mensajeAlCliente(pedido({ _id: 'abc123', nombre: 'Topper luna' }))
-    expect(texto).toBe(`Hola Laura, te escribimos de TaJú por tu solicitud ${codigoPedido('abc123')} (Topper luna).`)
+    expect(texto).toBe(`Hola Laura, te escribimos de TaJú por tu solicitud ${codigoPedido({ _id: 'abc123' })} (Topper luna).`)
   })
 })
