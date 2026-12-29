@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AdminPedidosPage } from './AdminPedidosPage'
 import { SnackbarProvider } from '../../components/ui/Snackbar'
@@ -182,5 +182,40 @@ describe('panel del pedido', () => {
     await abrir('Laura')
     await userEvent.click(within(panel()).getByRole('button', { name: 'Corregir anotación' }))
     expect(screen.getByRole('dialog').closest('[inert]')).toBeNull()
+  })
+
+  it('si la ventana se angosta con el foco en el tablero, el foco pasa al panel', async () => {
+    let ancha = true
+    const oyentes = new Set<() => void>()
+    window.matchMedia = ((query: string) => ({
+      get matches() {
+        return ancha && query === '(min-width: 1280px)'
+      },
+      media: query,
+      addEventListener: (_: string, f: () => void) => oyentes.add(f),
+      removeEventListener: (_: string, f: () => void) => oyentes.delete(f),
+    })) as unknown as typeof window.matchMedia
+    cargar([de('aaa111', 'Laura')])
+    await abrir('Laura')
+    screen.getByRole('button', { name: 'Todos' }).focus()
+
+    act(() => {
+      ancha = false
+      oyentes.forEach((f) => f())
+    })
+    expect(within(panel()).getByRole('heading', { name: 'Laura' })).toHaveFocus()
+  })
+
+  it('si un refresco retiró el pedido de otra pestaña, cerrar la que queda devuelve el foco', async () => {
+    cargar([de('aaa111', 'Laura'), de('bbb222', 'Pedro')])
+    await abrir('Laura')
+    await abrir('Pedro')
+    vi.mocked(api.post).mockRejectedValueOnce(new ErrorApi('Cambió', 409))
+    // el refresco ya no trae a Laura
+    vi.mocked(api.get).mockResolvedValueOnce([de('bbb222', 'Pedro')])
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Ya le escribí' }))
+    await waitFor(() => expect(pestanas().getAllByRole('button', { name: /^Ver / })).toHaveLength(1))
+    await userEvent.click(pestanas().getByRole('button', { name: /^Cerrar / }))
+    await waitFor(() => expect(screen.getByRole('article')).toHaveFocus())
   })
 })
