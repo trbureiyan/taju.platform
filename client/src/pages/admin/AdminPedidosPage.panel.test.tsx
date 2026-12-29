@@ -118,4 +118,20 @@ describe('panel del pedido', () => {
     await userEvent.click(within(panel()).getByRole('button', { name: 'Ya le escribí' }))
     await waitFor(() => expect(screen.queryByRole('complementary')).not.toBeInTheDocument())
   })
+
+  it('si el botón usado en el panel desaparece, el foco se queda en el panel y no detrás', async () => {
+    cargar([de('aaa111', 'Laura')])
+    vi.mocked(api.patch).mockResolvedValueOnce(de('aaa111', 'Laura', { estado: 'cancelado' }))
+    await abrir('Laura')
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Cancelar pedido' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar pedido' }))
+    await waitFor(() => expect(within(panel()).getByRole('heading', { name: 'Laura' })).toHaveFocus())
+  })
+
+  it('al cerrar la última pestaña el foco vuelve a su tarjeta', async () => {
+    cargar([de('aaa111', 'Laura')])
+    await abrir('Laura')
+    await userEvent.click(pestanas().getByRole('button', { name: /^Cerrar / }))
+    expect(screen.getByRole('article')).toHaveFocus()
+  })
 })

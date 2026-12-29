@@ -6,7 +6,7 @@ import { Button } from '../ui/Button'
 import { EnlaceWhatsApp } from './DetallePedido'
 
 const CLASES_FECHA: Record<TonoFecha, string> = {
-  atrasado: 'bg-error-texto text-white',
+  atrasado: 'bg-error-texto text-texto-invertido',
   hoy: 'bg-aviso-fondo text-aviso-texto',
   normal: 'bg-superficie-hundida text-texto-secundario',
 }
@@ -43,8 +43,10 @@ export function TarjetaTaller({
   const atrasado = fecha.tono === 'atrasado'
   return (
     <article
+      tabIndex={-1}
+      data-pedido={pedido._id}
       aria-label={`Pedido ${codigoPedido(pedido)} de ${pedido.contacto.nombre}`}
-      className={`flex flex-col gap-2 rounded-tarjeta border-2 p-3 shadow-tarjeta [overflow-wrap:anywhere] ${
+      className={`flex flex-col gap-2 rounded-tarjeta border-2 p-3 shadow-tarjeta outline-none [overflow-wrap:anywhere] focus-visible:shadow-foco ${
         atrasado ? 'border-error-borde bg-error-fondo' : 'border-transparent bg-superficie-base'
       } ${abierto ? 'ring-2 ring-contexto' : ''}`}
     >
@@ -59,38 +61,25 @@ export function TarjetaTaller({
         <span className="line-clamp-2 text-sm text-texto-secundario">{queEs(pedido)}</span>
       </button>
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-        <span className={`rounded-full px-2 py-0.5 font-medium ${CLASES_FECHA[fecha.tono]}`}>
-          {fecha.texto}
-        </span>
+        <span className={`rounded-full px-2 py-1 font-medium ${CLASES_FECHA[fecha.tono]}`}>{fecha.texto}</span>
         <span className="ml-auto text-texto-secundario">
           {pedido.cuentaAbierta ? 'Cuenta abierta' : pedido.responsable}
         </span>
       </p>
-      {promesaVencida(pedido, ahora) && (
-        <p className="text-sm text-error-texto">Sin escribirle a tiempo</p>
-      )}
+      {promesaVencida(pedido, ahora) && <p className="text-sm text-error-texto">Sin escribirle a tiempo</p>}
       {sinContactar && <EnlaceWhatsApp pedido={pedido} />}
       {accion && (
         <Button
           variante="secundario"
           tamano="sm"
           disabled={ocupado}
-          className={
-            accion.tipo === 'completar'
-              ? '!border-aviso-borde !bg-aviso-fondo !text-aviso-texto'
-              : ''
-          }
-          onClick={
-            accion.tipo === 'contactar'
-              ? onContactar
-              : accion.tipo === 'avanzar'
-                ? onAvanzar
-                : onAcuerdo
-          }
+          className={accion.tipo === 'completar' ? '!border-aviso-borde !bg-aviso-fondo !text-aviso-texto' : ''}
+          onClick={accion.tipo === 'contactar' ? onContactar : accion.tipo === 'avanzar' ? onAvanzar : onAcuerdo}
         >
           {ocupado ? 'Actualizando…' : accion.texto}
         </Button>
       )}
+
     </article>
   )
 }

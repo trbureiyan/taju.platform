@@ -126,6 +126,7 @@ export function PanelPedidos({
           <h2
             ref={titulo}
             tabIndex={-1}
+            data-titulo-panel={activo._id}
             className="mt-2 text-h2 font-semibold text-texto-principal outline-none"
           >
             {activo.contacto.nombre}

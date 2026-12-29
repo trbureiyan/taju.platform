@@ -1,5 +1,6 @@
 import type { EstadoPedido, PedidoAdmin } from '../types'
 import { SIGUIENTE_ESTADO, estaSinContactar, faltantesParaAvanzar, partesBogota } from './pedidoAdmin'
+import { soloHora } from './pedido'
 import { soloVisible } from './texto'
 
 export type Etapa = 'responder' | 'empezar' | 'produccion' | 'entregar'
@@ -24,6 +25,12 @@ const ETAPA_DE: Record<EstadoPedido, Etapa | null> = {
 /** Columna del tablero; null para los cerrados, que van aparte. */
 export const etapaDe = (estado: EstadoPedido): Etapa | null => ETAPA_DE[estado]
 
+/**
+ * Si un pedido abierto ya pasó su hora de entrega acordada.
+ * @param p - Pedido del panel.
+ * @param ahora - Instante contra el que se compara.
+ * @returns false si está cerrado o no tiene fecha acordada.
+ */
 export function esAtrasado(p: PedidoAdmin, ahora: Date): boolean {
   return etapaDe(p.estado) !== null && Boolean(p.fechaEntrega) && new Date(p.fechaEntrega!) < ahora
 }
@@ -31,6 +38,12 @@ export function esAtrasado(p: PedidoAdmin, ahora: Date): boolean {
 const diaDe = (fecha: Date) => partesBogota(fecha.toISOString()).fecha
 const DIA_MS = 86_400_000
 
+/**
+ * Si un pedido abierto se entrega hoy (día de Colombia) y todavía está a tiempo.
+ * @param p - Pedido del panel.
+ * @param ahora - Instante que define el día.
+ * @returns false también para lo de hoy que ya se atrasó: eso cuenta como atrasado.
+ */
 export function esParaHoy(p: PedidoAdmin, ahora: Date): boolean {
   if (etapaDe(p.estado) === null || !p.fechaEntrega || esAtrasado(p, ahora)) return false
   return diaDe(new Date(p.fechaEntrega)) === diaDe(ahora)
@@ -44,6 +57,12 @@ const diaConSemana = (iso: string) => enBogota(iso, { weekday: 'short', day: 'nu
 
 export type TonoFecha = 'atrasado' | 'hoy' | 'normal'
 
+/**
+ * La fecha como la muestra la tarjeta: lo acordado, o lo que pidió el cliente si aún no hay acuerdo.
+ * @param p - Pedido del panel.
+ * @param ahora - Instante desde el que se dice "hoy", "mañana" o "ayer".
+ * @returns El texto y el tono del distintivo.
+ */
 export function fechaDeTarjeta(p: PedidoAdmin, ahora: Date): { texto: string; tono: TonoFecha } {
   const entrega = p.fechaEntrega
   if (!entrega) {
@@ -55,7 +74,8 @@ export function fechaDeTarjeta(p: PedidoAdmin, ahora: Date): { texto: string; to
     return { texto: `Atrasado: ${cuando}`, tono: 'atrasado' }
   }
   if (dia === diaDe(ahora)) {
-    const hora = new Date(entrega).toLocaleTimeString('es-CO', { hour: 'numeric', timeZone: 'America/Bogota' })
+    // las horas en punto van cortas; las otras conservan los minutos
+    const hora = soloHora(entrega).replace(':00', '')
     return { texto: p.fechaSinHora ? 'Hoy' : `Hoy ${hora}`, tono: 'hoy' }
   }
   if (dia === diaDe(new Date(ahora.getTime() + DIA_MS))) return { texto: 'Mañana', tono: 'normal' }

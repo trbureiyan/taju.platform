@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ErrorApi } from '../../lib/api'
 import { POR_PAGINA_CERRADOS, cargarActivos, cargarCerrados, sinRepetidos } from '../../lib/listadoPedidos'
-import type { PedidoAdmin } from '../../types'
+import type { EstadoPedido, PedidoAdmin } from '../../types'
 import { ETIQUETAS_ESTADO } from '../../types'
 import { Button } from '../../components/ui/Button'
 import { Dialog } from '../../components/ui/Dialog'
@@ -55,6 +55,24 @@ export function AdminPedidosPage() {
   const ahora = useAhora()
   // tras un 403, lo que llegue de una carga anterior no vuelve a pintar datos
   const sinPermiso = useRef(false)
+  // el pedido que acaba de cambiar: su tarjeta se vuelve a montar en otra columna y el foco se perderia
+  const reubicado = useRef<{ id: string; estado: EstadoPedido; enPanel: boolean } | null>(null)
+  // la accion en curso salio del panel: el foco vuelve a el, no a la tarjeta que en celular queda tapada
+  const desdePanel = useRef(false)
+
+  useEffect(() => {
+    const movido = reubicado.current
+    if (!movido) return
+    reubicado.current = null
+    // solo si el foco quedo suelto: quien ya se fue a otra cosa no se mueve
+    if (document.activeElement !== document.body) return
+    const etapa = etapaDe(movido.estado)
+    const destino =
+      (movido.enPanel ? document.querySelector<HTMLElement>(`[data-titulo-panel="${movido.id}"]`) : null) ??
+      document.querySelector<HTMLElement>(`[data-pedido="${movido.id}"]`) ??
+      document.getElementById(etapa ? `etapa-${etapa}` : 'cerrados')
+    destino?.focus()
+  }, [pedidos])
 
   useEffect(() => {
     // si fallan los cerrados, los activos se muestran igual y los cerrados quedan para pedirlos con el boton
@@ -143,8 +161,11 @@ export function AdminPedidosPage() {
       return
     }
     setActualizando(id)
+    const enPanel = desdePanel.current
     try {
-      reemplazarFila(await accion())
+      const actualizado = await accion()
+      reubicado.current = { id: actualizado._id, estado: actualizado.estado, enPanel }
+      reemplazarFila(actualizado)
       avisar(exito)
     } catch (err) {
       avisar(mensajeDeError(err, ERROR_ACCION), { tono: 'error' })
@@ -194,6 +215,8 @@ export function AdminPedidosPage() {
   function cerrar(id: string) {
     const quedan = abiertos.filter((a) => a !== id)
     setAbiertos(quedan)
+    // sin pestañas el panel desaparece con el foco adentro: vuelve a la tarjeta que lo abrio
+    if (quedan.length === 0) setTimeout(() => document.querySelector<HTMLElement>(`[data-pedido="${id}"]`)?.focus())
     if (id === activoId) setActivoId(quedan[quedan.length - 1] ?? null)
   }
 
@@ -279,7 +302,7 @@ export function AdminPedidosPage() {
               const deLaEtapa = visibles.filter((p) => etapaDe(p.estado) === etapa.id).sort(porUrgencia)
               return (
                 <section key={etapa.id} aria-labelledby={`etapa-${etapa.id}`} className="rounded-tarjeta bg-superficie-calida p-2">
-                  <h2 id={`etapa-${etapa.id}`} className="flex justify-between px-1 pb-2 font-semibold text-texto-principal">
+                  <h2 id={`etapa-${etapa.id}`} tabIndex={-1} className="rounded-boton outline-none focus-visible:shadow-foco flex justify-between px-1 pb-2 font-semibold text-texto-principal">
                     {etapa.titulo} <span className="font-medium text-texto-secundario tabular-nums">{deLaEtapa.length}</span>
                   </h2>
                   <div className="flex flex-col gap-2">
@@ -291,8 +314,14 @@ export function AdminPedidosPage() {
                         ocupado={actualizando === pedido._id}
                         abierto={activo?._id === pedido._id}
                         onAbrir={() => abrir(pedido._id)}
-                        onContactar={() => marcarContacto(pedido)}
-                        onAvanzar={() => setConfirmacion({ tipo: 'avanzar', pedido })}
+                        onContactar={() => {
+            desdePanel.current = false
+            void marcarContacto(pedido)
+          }}
+                        onAvanzar={() => {
+            desdePanel.current = false
+            setConfirmacion({ tipo: 'avanzar', pedido })
+          }}
                         onAcuerdo={() => setAcuerdoDe(pedido)}
                       />
                     ))}
@@ -305,7 +334,7 @@ export function AdminPedidosPage() {
 
           {filtro === 'todos' && (cerrados.length > 0 || paginaCerrados !== null) && (
             <section aria-labelledby="cerrados" className="mt-6">
-              <h2 id="cerrados" className="mb-2 font-semibold text-texto-principal">
+              <h2 id="cerrados" tabIndex={-1} className="rounded-boton outline-none focus-visible:shadow-foco mb-2 font-semibold text-texto-principal">
                 Cerrados
               </h2>
               <ul className="divide-y divide-borde-sutil text-sm">
@@ -345,11 +374,20 @@ export function AdminPedidosPage() {
           ocupado={actualizando === activo._id}
           onElegir={setActivoId}
           onCerrar={cerrar}
-          onContactar={() => marcarContacto(activo)}
-          onAvanzar={() => setConfirmacion({ tipo: 'avanzar', pedido: activo })}
+          onContactar={() => {
+            desdePanel.current = true
+            void marcarContacto(activo)
+          }}
+          onAvanzar={() => {
+            desdePanel.current = true
+            setConfirmacion({ tipo: 'avanzar', pedido: activo })
+          }}
           onAcuerdo={() => setAcuerdoDe(activo)}
           onCorregir={() => setCorrigiendo(activo)}
-          onCancelar={() => setConfirmacion({ tipo: 'cancelar', pedido: activo })}
+          onCancelar={() => {
+            desdePanel.current = true
+            setConfirmacion({ tipo: 'cancelar', pedido: activo })
+          }}
         />
       )}
 

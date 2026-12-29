@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AdminPedidosPage } from './AdminPedidosPage'
 import { SnackbarProvider } from '../../components/ui/Snackbar'
@@ -183,5 +183,38 @@ describe('el tablero sigue la hora sin que nadie lo toque', () => {
     vista.unmount()
     expect(limpiar).toHaveBeenCalled()
     expect(quitar).toHaveBeenCalledWith('visibilitychange', expect.any(Function))
+  })
+})
+
+describe('el foco no se pierde cuando la tarjeta cambia de sitio', () => {
+  const contactadoEn = '2026-12-27T15:00:00.000Z'
+  const avanzar = async (boton: string) => {
+    await userEvent.click(await screen.findByRole('button', { name: boton }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Pasar a/ }))
+  }
+
+  it('va a la tarjeta en su etapa nueva', async () => {
+    const p = pedidoAdmin({ _id: 'aaa111', estado: 'en_produccion', contactadoEn, fechaEntrega: '2099-10-05T15:00:00.000Z' })
+    vi.mocked(api.patch).mockResolvedValueOnce({ ...p, estado: 'listo_para_entrega' })
+    cargar([p])
+    await avanzar('Marcar listo')
+    await waitFor(() => expect(screen.getByRole('article', { name: /TJ-AAA111/ })).toHaveFocus())
+  })
+
+  it('si el pedido se cierra, va al encabezado de cerrados', async () => {
+    const p = pedidoAdmin({ _id: 'aaa111', estado: 'listo_para_entrega', contactadoEn })
+    vi.mocked(api.patch).mockResolvedValueOnce({ ...p, estado: 'entregado' })
+    cargar([p])
+    await avanzar('Marcar entregado')
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Cerrados' })).toHaveFocus())
+  })
+
+  it('si sale del filtro activo, va al encabezado de su etapa nueva', async () => {
+    const p = pedidoAdmin({ _id: 'aaa111', estado: 'recibido' })
+    vi.mocked(api.post).mockResolvedValueOnce({ ...p, estado: 'en_revision', contactadoEn })
+    cargar([p])
+    await userEvent.click(await screen.findByRole('button', { name: 'Sin contactar (1)' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Ya le escribí' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: /Por responder/ })).toHaveFocus())
   })
 })
