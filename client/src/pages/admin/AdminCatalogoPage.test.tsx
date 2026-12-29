@@ -16,6 +16,12 @@ vi.mock('../../lib/comprimirImagen', async (original) => ({
   comprimirImagen: vi.fn(async (archivo: File) => archivo),
 }))
 
+// jsdom no tiene canvas: la foto de la lamina es toda azul
+vi.mock('../../lib/canvasLamina', () => ({
+  leerPixeles: vi.fn(async () => ({ ancho: 1, alto: 1, datos: new Uint8ClampedArray([21, 43, 144, 255]) })),
+  medirTitulo: (t: string, tam: number) => t.length * tam * 0.55,
+}))
+
 const categoria = (parcial: Partial<Categoria>): Categoria => ({
   _id: 'cat-toppers',
   nombre: 'Cumpleaños',
@@ -288,6 +294,38 @@ describe('AdminCatalogoPage: fotos', () => {
   }
 
   const foto = (nombre: string) => new File(['x'], nombre, { type: 'image/jpeg' })
+
+  it('la vista Presentacion guarda el color sin perder lo escrito en Editar', async () => {
+    vi.mocked(api.patch).mockResolvedValueOnce({ ...topper, colorLamina: '#F6C21B' })
+    const form = await editar()
+    await userEvent.type(form.getByLabelText('Nombre'), ' dorado')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Presentación' }))
+    const codigo = await screen.findByLabelText('Código del color')
+    await userEvent.clear(codigo)
+    await userEvent.type(codigo, '#F6C21B')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar color' }))
+
+    expect(api.patch).toHaveBeenCalledWith('/productos/p1', { colorLamina: '#F6C21B' })
+    expect(await screen.findByText('Elegido a mano')).toBeInTheDocument()
+
+    await userEvent.click(within(screen.getByRole('group', { name: 'Vista del producto' })).getByRole('button', { name: 'Editar' }))
+    expect(form.getByLabelText('Nombre')).toHaveValue('Topper dorado')
+  })
+
+  it('al cambiar la foto principal el color vuelve al automatico, como en el servidor', async () => {
+    vi.mocked(api.get).mockImplementation(async (ruta: string) =>
+      (ruta === '/categorias' ? [toppers] : [{ ...topper, colorLamina: '#F6C21B' }]) as never,
+    )
+    vi.mocked(api.patch).mockResolvedValueOnce({ ...topper, imagenes: [B, A] })
+    const form = await editar()
+
+    await userEvent.click(form.getByRole('button', { name: 'Ver foto 2' }))
+    await userEvent.click(form.getByRole('button', { name: 'Hacer principal' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Presentación' }))
+
+    expect(await screen.findByText('Automático: el predominante de la foto')).toBeInTheDocument()
+  })
 
   it('sube cada foto por separado y muestra como quedaron', async () => {
     const C = 'https://res.cloudinary.test/c.jpg'

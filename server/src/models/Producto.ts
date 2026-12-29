@@ -22,6 +22,8 @@ export interface IProducto extends Document {
   especificacionesTecnicas: Map<string, string>
   imagenes: string[] // urls de cloudinary, en orden - la primera es la que se usa como miniatura del catalogo
   precio: IPrecio
+  // color del marco de la lamina de presentacion; null = el predominante de la foto principal, lo calcula la web
+  colorLamina: string | null
   activo: boolean
 }
 
@@ -48,6 +50,7 @@ const productoSchema = new Schema<IProducto>({
   especificacionesTecnicas: { type: Map, of: String, default: {} },
   imagenes: { type: [String], default: [] },
   precio: { type: precioSchema, default: () => ({ unitario: null, escalas: [] }) },
+  colorLamina: { type: String, default: null, uppercase: true, match: /^#[0-9A-F]{6}$/ },
   activo: { type: Boolean, default: true },
 })
 

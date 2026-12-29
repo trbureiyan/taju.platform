@@ -191,6 +191,7 @@ export async function actualizarProducto(
     descripcionTecnica: string
     especificacionesTecnicas: Record<string, string>
     precio: { unitario?: number | null; escalas?: { cantidadMinima: number; precioUnitario: number }[] }
+    colorLamina: string | null
     activo: boolean
   }>,
   precioAnterior?: PrecioParcial,
@@ -222,6 +223,9 @@ export async function actualizarProducto(
 export const MAX_FOTOS_PRODUCTO = 6
 export const MENSAJE_MAX_FOTOS = `Cada producto admite hasta ${MAX_FOTOS_PRODUCTO} fotos. Quita una para agregar otra.`
 
+// el color elegido es de la foto principal: si la principal cambia, se vuelve al automatico
+const colorDeLamina = (cambiaLaPrincipal: object) => ({ $cond: [cambiaLaPrincipal, null, { $ifNull: ['$colorLamina', null] }] })
+
 /**
  * Sube una foto de catálogo y la agrega al final de las fotos del producto.
  * @throws AppError 404 si el producto no existe, 409 si ya tiene MAX_FOTOS_PRODUCTO.
@@ -237,8 +241,16 @@ export async function agregarFoto(id: string, buffer: Buffer) {
   try {
     producto = await Producto.findOneAndUpdate(
       { _id: { $eq: id }, [`imagenes.${MAX_FOTOS_PRODUCTO - 1}`]: { $exists: false } },
-      { $push: { imagenes: url } },
-      { returnDocument: 'after' },
+      // la primera foto pasa a ser la principal: el color de la lamina vuelve al automatico
+      [
+        {
+          $set: {
+            imagenes: { $concatArrays: [{ $ifNull: ['$imagenes', []] }, [{ $literal: url }]] },
+            colorLamina: colorDeLamina({ $eq: [{ $size: { $ifNull: ['$imagenes', []] } }, 0] }),
+          },
+        },
+      ],
+      { returnDocument: 'after', updatePipeline: true },
     )
   } finally {
     // nada apunta a esta foto si no quedo guardada
@@ -260,22 +272,20 @@ export async function agregarFoto(id: string, buffer: Buffer) {
 export async function cambiarFoto(id: string, accion: 'quitar' | 'principal', url: string) {
   const filtro = { _id: { $eq: id }, imagenes: { $eq: url } }
   // $literal: en un pipeline, un texto que empiece por $ se leeria como el nombre de un campo
-  const producto =
-    accion === 'quitar'
-      ? await Producto.findOneAndUpdate(filtro, { $pull: { imagenes: url } }, { returnDocument: 'after' })
-      : await Producto.findOneAndUpdate(
-          filtro,
-          [
-            {
-              $set: {
-                imagenes: {
-                  $concatArrays: [[{ $literal: url }], { $filter: { input: '$imagenes', cond: { $ne: ['$$this', { $literal: url }] } } }],
-                },
-              },
-            },
-          ],
-          { returnDocument: 'after', updatePipeline: true },
-        )
+  const esPrincipal = { $eq: [{ $arrayElemAt: ['$imagenes', 0] }, { $literal: url }] }
+  const otras = { $filter: { input: '$imagenes', cond: { $ne: ['$$this', { $literal: url }] } } }
+  const producto = await Producto.findOneAndUpdate(
+    filtro,
+    [
+      {
+        $set:
+          accion === 'quitar'
+            ? { imagenes: otras, colorLamina: colorDeLamina(esPrincipal) }
+            : { imagenes: { $concatArrays: [[{ $literal: url }], otras] }, colorLamina: colorDeLamina({ $not: [esPrincipal] }) },
+      },
+    ],
+    { returnDocument: 'after', updatePipeline: true },
+  )
   if (producto) return producto
   if (await Producto.exists({ _id: { $eq: id } })) {
     throw new AppError(409, 'Las fotos cambiaron desde que abriste este producto. Ya ves las actuales: revisa y vuelve a intentarlo.')

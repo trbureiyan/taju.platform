@@ -149,6 +149,7 @@ const actualizarProductoSchema = z
           .optional(),
       })
       .optional(),
+    colorLamina: z.string().regex(/^#[0-9a-f]{6}$/i, MENSAJES_VALIDACION.colorInvalido).nullable().optional(),
     activo: z.boolean().optional(),
   })
   .strict()
