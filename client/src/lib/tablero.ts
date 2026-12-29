@@ -117,3 +117,9 @@ export function accionDe(p: PedidoAdmin, ahora = new Date()): Accion | null {
   if (p.entrega.metodo === 'domicilio' && !soloVisible(p.entrega.detalle)) return { tipo: 'completar', texto: 'Poner dirección' }
   return { tipo: 'completar', texto: 'Cambiar fecha' }
 }
+
+/** Qué pide, en una línea: el producto del catálogo o lo que anotó el taller. */
+export function queEs(p: PedidoAdmin): string {
+  if (!p.producto) return p.descripcion
+  return p.cantidad && p.cantidad > 1 ? `${p.cantidad} × ${p.producto.nombre}` : p.producto.nombre
+}

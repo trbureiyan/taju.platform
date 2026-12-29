@@ -61,3 +61,6 @@ export function escalasQueSuben({ escalas }: Precio): boolean {
   const orden = [...escalas].sort((a, b) => a.cantidadMinima - b.cantidadMinima)
   return orden.some((e, i) => i > 0 && e.precioUnitario > orden[i - 1]!.precioUnitario)
 }
+
+/** Un monto en pesos para mostrar: $45.000. */
+export const pesos = (n: number) => `$${n.toLocaleString('es-CO')}`

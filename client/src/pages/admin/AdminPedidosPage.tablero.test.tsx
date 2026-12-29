@@ -111,13 +111,13 @@ describe('el tablero sigue la hora sin que nadie lo toque', () => {
     expect(api.get).toHaveBeenCalledTimes(2)
   })
 
-  it('entra al filtro "Atrasados" sin interacción y el detalle abierto sigue abierto', async () => {
+  it('entra al filtro "Atrasados" sin interacción y el panel abierto sigue abierto', async () => {
     empezarA()
     cargar([a10()])
-    const detalle = (await screen.findByRole('article', { name: /TJ-AAA111/ })).querySelector('details')!
-    detalle.open = true
+    const usuario = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await usuario.click(await screen.findByRole('button', { name: /^Abrir pedido TJ-AAA111/ }))
     await pasar(120_000)
-    expect(screen.getByRole('article', { name: /TJ-AAA111/ }).querySelector('details')!.open).toBe(true)
+    expect(screen.getByRole('complementary', { name: 'Pedidos abiertos' })).toHaveTextContent('Atrasado: hoy')
     expect(screen.getByRole('article', { name: /TJ-AAA111/ })).toHaveTextContent('Atrasado: hoy')
   })
 
@@ -165,9 +165,8 @@ describe('el tablero sigue la hora sin que nadie lo toque', () => {
     empezarA()
     cargar([a10()])
     const usuario = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    const tarjeta = await screen.findByRole('article', { name: /TJ-AAA111/ })
-    await usuario.click(within(tarjeta).getByText(/Detalle/))
-    await usuario.click(within(tarjeta).getByRole('button', { name: 'Registrar acuerdo' }))
+    await usuario.click(await screen.findByRole('button', { name: /^Abrir pedido TJ-AAA111/ }))
+    await usuario.click(screen.getByRole('button', { name: 'Registrar acuerdo' }))
     const total = screen.getByLabelText(/total/i)
     await usuario.type(total, '45000')
     await pasar(120_000)
