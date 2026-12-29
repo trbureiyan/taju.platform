@@ -15,7 +15,8 @@ vi.mock('../../lib/api', async (original) => {
 
 beforeEach(() => {
   vi.resetAllMocks()
-  simularMedios()
+  // ancho de escritorio: con el panel al lado, las demás tarjetas siguen al alcance
+  simularMedios(['(min-width: 1280px)'])
   vi.mocked(api.get).mockResolvedValue([])
 })
 
@@ -178,6 +179,7 @@ describe('panel del pedido', () => {
   })
 
   it('al corregir desde el panel, el formulario no queda dentro de la zona inerte', async () => {
+    simularMedios()
     cargar([de('aaa111', 'Laura', { origen: 'whatsapp' })])
     await abrir('Laura')
     await userEvent.click(within(panel()).getByRole('button', { name: 'Corregir anotación' }))
