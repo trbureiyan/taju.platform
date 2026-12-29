@@ -179,7 +179,7 @@ export function PedidoFormPage() {
             Recibimos tu solicitud
           </h1>
           <p className="text-xs text-exito-texto">
-            Código: <span className="font-mono">{codigoPedido(pedidoCreado._id)}</span>
+            Código: <span className="font-mono">{codigoPedido(pedidoCreado)}</span>
           </p>
         </div>
         <p className="text-sm text-texto-secundario">

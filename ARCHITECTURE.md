@@ -160,6 +160,7 @@ Acceso a datos a través de esquemas Mongoose fuertemente tipados:
 | `Usuario` | `models/Usuario.ts` | Usuarios del sistema (`cliente` / `administrador`). `password` tiene `select: false` e indexación única sobre `email`. `toJSON` elimina el hash para prevenir fugas accidentales. |
 | `Categoria` | `models/Categoria.ts` | Familias canónicas (`toppers`, `superficies`, `senaletica`, `papeleria`), estado `activo` para soft-delete e índice compuesto `{ familia: 1, activo: 1 }`. |
 | `Producto` | `models/Producto.ts` | Catálogo de productos con referencia a `Categoria`, especificaciones técnicas libres (Map) y esquema dual de precios (unitario o escalas por volumen). |
+| `Contador` | `models/Contador.ts` | Series consecutivas (hoy, el número corto de pedido) con `$inc` atómico. |
 | `Pedido` | `models/Pedido.ts` | Documento central con snapshots embebidos (`ICategoriaEmbebida`, `IProductoEmbebido`), subdocumentos de dimensiones y recursos adjuntos, máquina de estados e historial de auditoría inmutable. |
 
 ### 5. Database Layer (MongoDB Atlas + Mongoose)

@@ -98,7 +98,7 @@ function DetallePedido({ id, inicial }: { id: string; inicial?: Pedido }) {
     temporizadorFoco.current = setTimeout(() => titulo.current?.focus(), 0)
   }
 
-  const codigo = codigoPedido(pedido._id)
+  const codigo = codigoPedido(pedido)
   const contenido = contenidoDe(pedido.categoria.familia)
 
   return (

@@ -40,9 +40,9 @@ describe('PedidoDetallePage', () => {
     renderizar('abc123')
 
     await waitFor(() => expect(screen.getByText('Topper luna')).toBeInTheDocument())
-    expect(screen.getAllByText(codigoPedido('abc123')).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(codigoPedido({ _id: 'abc123' })).length).toBeGreaterThan(0)
     const whatsapp = screen.getAllByRole('link', { name: /escríbenos por este pedido/i })[0]
-    expect(whatsapp.getAttribute('href')).toContain(encodeURIComponent(codigoPedido('abc123')))
+    expect(whatsapp.getAttribute('href')).toContain(encodeURIComponent(codigoPedido({ _id: 'abc123' })))
   })
 
   it('un pedido antiguo sin contacto se pinta sin fila de Celular vacia', async () => {

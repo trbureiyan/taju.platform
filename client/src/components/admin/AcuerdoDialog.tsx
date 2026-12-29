@@ -34,7 +34,7 @@ export function AcuerdoDialog({
   return (
     <Dialog
       abierto={pedido !== null}
-      titulo={pedido ? `Acuerdo de ${codigoPedido(pedido._id)}` : 'Acuerdo'}
+      titulo={pedido ? `Acuerdo de ${codigoPedido(pedido)}` : 'Acuerdo'}
       onCerrar={onCerrar}
     >
       {pedido && <FormularioAcuerdo key={pedido._id} pedido={pedido} onCerrar={onCerrar} onGuardado={onGuardado} />}
@@ -121,7 +121,7 @@ function FormularioAcuerdo({
     try {
       const actualizado = await api.patch<PedidoAdmin>(`/pedidos/${pedido._id}/acuerdo`, cuerpo)
       onGuardado(actualizado)
-      avisar(`Acuerdo de ${codigoPedido(pedido._id)} guardado.`)
+      avisar(`Acuerdo de ${codigoPedido(pedido)} guardado.`)
       onCerrar()
     } catch (err) {
       avisar(mensajeDeError(err, 'No pudimos guardar el acuerdo. Prueba de nuevo.'), { tono: 'error' })

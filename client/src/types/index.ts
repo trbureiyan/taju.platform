@@ -106,6 +106,7 @@ export interface HistorialEstadoPedido {
 // PedidoAdmin abajo fija el segundo caso para no repetir el chequeo en cada componente de admin
 export interface Pedido {
   _id: string
+  numero?: number
   cliente: string | { _id: string; email: string }
   producto: {
     _id: string
