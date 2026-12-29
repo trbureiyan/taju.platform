@@ -35,7 +35,7 @@ export function AcuerdoDialog({
   return (
     <Dialog
       abierto={pedido !== null}
-      titulo={pedido ? `Acuerdo de ${codigoPedido(pedido._id)}` : 'Acuerdo'}
+      titulo={pedido ? `Acuerdo de ${codigoPedido(pedido)}` : 'Acuerdo'}
       onCerrar={onCerrar}
     >
       {pedido && <FormularioAcuerdo key={pedido._id} pedido={pedido} onCerrar={onCerrar} onGuardado={onGuardado} />}
@@ -63,6 +63,9 @@ function FormularioAcuerdo({
   const [medio, setMedio] = useState<MedioPago>(pedido.pago?.medio ?? 'nequi')
   const [total, setTotal] = useState(pedido.total ? String(pedido.total) : '')
   const [cuentaAbierta, setCuentaAbierta] = useState(Boolean(pedido.cuentaAbierta))
+  // lo que el server tiene guardado, no lo que habia al abrir; null = no se sabe (la peticion fallo y pudo aplicarse)
+  const [cuentaGuardada, setCuentaGuardada] = useState<boolean | null>(Boolean(pedido.cuentaAbierta))
+  const [avisoParcial, setAvisoParcial] = useState('')
   const [errores, setErrores] = useState<{ fecha?: string; monto?: string; total?: string }>({})
   const [guardando, setGuardando] = useState(false)
   const { avisar } = useSnackbar()
@@ -124,25 +127,36 @@ function FormularioAcuerdo({
       cuerpo.pagoAnterior = { monto: pedido.pago.monto, medio: pedido.pago.medio }
     }
     if (totalNuevo !== (pedido.total ?? null)) cuerpo.total = totalNuevo
-    const cambioCuenta = cuentaAbierta !== Boolean(pedido.cuentaAbierta)
+    const cambioCuenta = cuentaAbierta !== cuentaGuardada
     if (Object.keys(cuerpo).length === 0 && !cambioCuenta) {
       onCerrar()
       return
     }
 
     setGuardando(true)
+    setAvisoParcial('')
+    let marcaGuardada: boolean | null = null
     try {
       // la marca va primero y se pinta aunque despues falle el acuerdo: ya quedo guardada
       if (cambioCuenta) {
+        setCuentaGuardada(null)
         onGuardado(await api.patch<PedidoAdmin>(`/pedidos/${pedido._id}/cuenta-abierta`, { activa: cuentaAbierta }))
+        setCuentaGuardada(cuentaAbierta)
+        marcaGuardada = cuentaAbierta
       }
       if (Object.keys(cuerpo).length > 0) {
         onGuardado(await api.patch<PedidoAdmin>(`/pedidos/${pedido._id}/acuerdo`, cuerpo))
       }
-      avisar(`Acuerdo de ${codigoPedido(pedido._id)} guardado.`)
+      avisar(`Acuerdo de ${codigoPedido(pedido)} guardado.`)
       onCerrar()
     } catch (err) {
-      avisar(mensajeDeError(err, 'No pudimos guardar el acuerdo. Prueba de nuevo.'), { tono: 'error' })
+      const motivo = mensajeDeError(err, 'No pudimos guardar el acuerdo. Prueba de nuevo.')
+      if (marcaGuardada === null) avisar(motivo, { tono: 'error' })
+      else {
+        const parcial = `La cuenta abierta quedó ${marcaGuardada ? 'activada' : 'desactivada'}, pero el acuerdo no.`
+        setAvisoParcial(parcial)
+        avisar(`${parcial} ${motivo}`, { tono: 'error' })
+      }
     } finally {
       setGuardando(false)
     }
@@ -223,6 +237,8 @@ function FormularioAcuerdo({
         checked={cuentaAbierta}
         onChange={(e) => setCuentaAbierta(e.target.checked)}
       />
+
+      {avisoParcial && <p className="text-sm text-aviso-texto">{avisoParcial}</p>}
 
       <div className="flex justify-end gap-2">
         <Button type="button" variante="fantasma" disabled={guardando} onClick={onCerrar}>

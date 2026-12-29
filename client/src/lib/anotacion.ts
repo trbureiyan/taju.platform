@@ -157,7 +157,7 @@ export function diasParaElegir(hoy: string): { fecha: string; arriba: string; ab
 
 /** El mensaje que el taller le manda al cliente despues de anotar. */
 export function mensajeDeConfirmacion(p: PedidoAdmin): string {
-  const base = `Hola ${p.contacto.nombre}, anotamos tu pedido ${codigoPedido(p._id)}: ${p.descripcion}.`
+  const base = `Hola ${p.contacto.nombre}, anotamos tu pedido ${codigoPedido(p)}: ${p.descripcion}.`
   if (p.estado === 'confirmado' && p.fechaEntrega) return `${base} Queda para el ${fechaDeEntrega(p)}. TaJú`
   return `${base} Te confirmamos la entrega pronto. TaJú`
 }

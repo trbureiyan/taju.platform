@@ -187,7 +187,7 @@ describe('PedidoFormPage | recorrido', () => {
     expect(fd.get('fechaDeseada')).toBe(new Date(`${fechaHabil()}T10:00:00-05:00`).toISOString())
     expect(fd.get('dimensionValor')).toBe('22')
     expect(fd.getAll('imagenes')).toHaveLength(1)
-    expect(screen.getByText(codigoPedido('pedido-1abcdef'))).toBeInTheDocument()
+    expect(screen.getByText(codigoPedido({ _id: 'pedido-1abcdef' }))).toBeInTheDocument()
   })
 
   it('el anillo dice el paso y el momento, y el paso queda en la URL', async () => {
@@ -665,7 +665,7 @@ describe('PedidoFormPage | pantalla de exito', () => {
 
     const enlace = screen.getByRole('link', { name: 'Enviar el resumen por WhatsApp' })
     const mensaje = decodeURIComponent(enlace.getAttribute('href')!)
-    expect(mensaje).toContain(codigoPedido('pedido-1abcdef'))
+    expect(mensaje).toContain(codigoPedido({ _id: 'pedido-1abcdef' }))
     expect(mensaje).toContain(producto.nombre)
   })
 

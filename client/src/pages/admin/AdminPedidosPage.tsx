@@ -155,7 +155,7 @@ export function AdminPedidosPage() {
     return ejecutar(
       p._id,
       () => api.post<PedidoAdmin>(`/pedidos/${p._id}/contacto`, {}),
-      `${codigoPedido(p._id)} marcado como contactado.`,
+      `${codigoPedido(p)} marcado como contactado.`,
     )
   }
 
@@ -167,7 +167,7 @@ export function AdminPedidosPage() {
       return ejecutar(
         pedido._id,
         () => api.patch<PedidoAdmin>(`/pedidos/${pedido._id}/estado`, { estado: 'cancelado' }),
-        `${codigoPedido(pedido._id)} cancelado.`,
+        `${codigoPedido(pedido)} cancelado.`,
       )
     }
     const siguiente = SIGUIENTE_ESTADO[pedido.estado]
@@ -179,7 +179,7 @@ export function AdminPedidosPage() {
           estado: siguiente,
           confirmarDimensionPersonalizada: requiereConfirmacionDimension(pedido, siguiente),
         }),
-      `${codigoPedido(pedido._id)} pasó a "${ETIQUETAS_ESTADO[siguiente].toLowerCase()}".`,
+      `${codigoPedido(pedido)} pasó a "${ETIQUETAS_ESTADO[siguiente].toLowerCase()}".`,
     )
   }
 
@@ -284,7 +284,7 @@ export function AdminPedidosPage() {
                       className="group border-b border-borde-sutil hover:bg-superficie-hundida transition-colors align-top"
                     >
                       <td className="py-3 pr-4 font-mono text-xs text-texto-secundario">
-                        {codigoPedido(pedido._id)}
+                        {codigoPedido(pedido)}
                       </td>
                       <td className="py-3 pr-4 text-texto-principal">
                         <p className="max-w-[200px] [overflow-wrap:anywhere]">{pedido.contacto.nombre}</p>
@@ -436,9 +436,9 @@ export function AdminPedidosPage() {
         abierto={confirmacion !== null}
         titulo={
           confirmacion?.tipo === 'cancelar'
-            ? `Cancelar ${codigoPedido(confirmacion.pedido._id)}`
+            ? `Cancelar ${codigoPedido(confirmacion.pedido)}`
             : confirmacion && siguienteDeConfirmacion
-              ? `Pasar ${codigoPedido(confirmacion.pedido._id)} a "${ETIQUETAS_ESTADO[siguienteDeConfirmacion]}"`
+              ? `Pasar ${codigoPedido(confirmacion.pedido)} a "${ETIQUETAS_ESTADO[siguienteDeConfirmacion]}"`
               : ''
         }
         onCerrar={() => setConfirmacion(null)}

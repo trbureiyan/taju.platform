@@ -32,7 +32,7 @@ describe('AdminPedidosPage', () => {
     vi.mocked(api.get).mockResolvedValueOnce([antiguo(pedidoAdmin({ _id: 'abc123' }))])
     renderizar()
 
-    expect(await screen.findByText(codigoPedido('abc123'))).toBeInTheDocument()
+    expect(await screen.findByText(codigoPedido({ _id: 'abc123' }))).toBeInTheDocument()
   })
 
   it('la respuesta de "Ya le escribí" con forma antigua tampoco rompe la fila', async () => {
@@ -43,7 +43,7 @@ describe('AdminPedidosPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Ya le escribí' }))
 
     expect(await screen.findByText(/tj-abc123 marcado como contactado/i)).toBeInTheDocument()
-    expect(screen.getByText(codigoPedido('abc123'))).toBeInTheDocument()
+    expect(screen.getByText(codigoPedido({ _id: 'abc123' }))).toBeInTheDocument()
   })
 
   it('muestra la columna Código con el mismo codigo que ve el cliente', async () => {
@@ -51,7 +51,7 @@ describe('AdminPedidosPage', () => {
     renderizar()
 
     await waitFor(() => expect(screen.getByText('Código')).toBeInTheDocument())
-    expect(screen.getByText(codigoPedido('abc123'))).toBeInTheDocument()
+    expect(screen.getByText(codigoPedido({ _id: 'abc123' }))).toBeInTheDocument()
   })
 
   it('el celular del cliente es un enlace a su WhatsApp con la solicitud nombrada por su codigo', async () => {
@@ -60,7 +60,7 @@ describe('AdminPedidosPage', () => {
 
     const enlace = await screen.findByRole('link', { name: 'Escribir por WhatsApp a Laura' })
     expect(enlace).toHaveAttribute('href', expect.stringContaining('wa.me/573192452842'))
-    expect(decodeURIComponent(enlace.getAttribute('href')!)).toContain(codigoPedido('abc123'))
+    expect(decodeURIComponent(enlace.getAttribute('href')!)).toContain(codigoPedido({ _id: 'abc123' }))
   })
 
   it('"Ya le escribí" marca el contacto, mueve la fila a en revision y avisa', async () => {
@@ -224,6 +224,23 @@ describe('AdminPedidosPage', () => {
     expect(screen.queryByRole('button', { name: 'Cancelar pedido' })).not.toBeInTheDocument()
   })
 
+  it('si el acuerdo falla tras marcar la cuenta, las otras filas del mismo celular ya la muestran', async () => {
+    const uno = pedidoAdmin({ _id: 'abc123' })
+    const otro = pedidoAdmin({ _id: 'def456' })
+    vi.mocked(api.get).mockResolvedValueOnce([uno, otro])
+    vi.mocked(api.patch)
+      .mockResolvedValueOnce({ ...uno, cuentaAbierta: true })
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    renderizar()
+
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Registrar acuerdo' }))[0])
+    await userEvent.click(screen.getByRole('checkbox', { name: /cuenta abierta/i }))
+    await userEvent.type(screen.getByLabelText('Precio total del pedido'), '90000')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar acuerdo' }))
+
+    await waitFor(() => expect(screen.getAllByText('Cuenta abierta')).toHaveLength(2))
+  })
+
   describe('columna fija de estado y acción', () => {
     // la columna va fija sobre el resto de la tabla: un control fuera de ella puede quedar tapado al recibir el foco
     it('reune el estado y todas las acciones de la fila, incluido el acuerdo', async () => {
@@ -287,11 +304,11 @@ describe('AdminPedidosPage', () => {
       })
       renderizar()
 
-      expect(await screen.findByText(codigoPedido('activo'))).toBeInTheDocument()
+      expect(await screen.findByText(codigoPedido({ _id: 'activo' }))).toBeInTheDocument()
       fallar = false
       await userEvent.click(screen.getByRole('button', { name: 'Cargar pedidos cerrados' }))
 
-      expect(await screen.findByText(codigoPedido('c0'))).toBeInTheDocument()
+      expect(await screen.findByText(codigoPedido({ _id: 'c0' }))).toBeInTheDocument()
     })
 
     it('un pedido que se cierra pasa debajo de los activos', async () => {
@@ -303,7 +320,7 @@ describe('AdminPedidosPage', () => {
       await userEvent.click((await screen.findAllByRole('button', { name: 'Cancelar pedido' }))[0])
       await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar pedido' }))
 
-      await waitFor(() => expect(screen.getAllByRole('row')[2]).toHaveTextContent(codigoPedido('aaaaaa')))
+      await waitFor(() => expect(screen.getAllByRole('row')[2]).toHaveTextContent(codigoPedido({ _id: 'aaaaaa' })))
     })
 
     it('sin mas paginas no ofrece cargar, y el contador sale de todos los activos', async () => {

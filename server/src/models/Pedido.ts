@@ -13,6 +13,7 @@ import {
   type OrigenPedido,
   type TipoImagen,
 } from '../types/index.js'
+import { siguienteNumero } from './Contador.js'
 
 // ─── Subdocumentos ────────────────────────────────────────────────────────────
 
@@ -79,6 +80,8 @@ interface IPago {
 // ─── Documento principal ──────────────────────────────────────────────────────
 
 export interface IPedido extends Document {
+  // consecutivo para nombrar el pedido (TJ-0482); los anteriores no lo tienen. No sirve como permiso: es adivinable
+  numero?: number
   // lo que sigue es obligatorio solo en los pedidos web; los que anota el taller no tienen cuenta ni especificacion
   cliente?: Types.ObjectId | null
   producto?: IProductoEmbebido
@@ -189,6 +192,7 @@ function esWeb(this: IPedido): boolean {
 }
 
 const pedidoSchema = new Schema<IPedido>({
+  numero: { type: Number, immutable: true },
   cliente: { type: Schema.Types.ObjectId, ref: 'Usuario', required: esWeb },
   producto: { type: productoEmbebidoSchema, required: esWeb },
   categoria: { type: categoriaEmbebidaSchema, required: esWeb },
@@ -222,8 +226,16 @@ const pedidoSchema = new Schema<IPedido>({
 // ─── Indices ──────────────────────────────────────────────────────────────────
 // las tres vistas que mas se consultan: "mis pedidos", el tablero del taller por estado,
 // y filtrar los que necesitan revision manual de dimension
+// sparse: los pedidos anteriores no tienen numero
+pedidoSchema.index({ numero: 1 }, { unique: true, sparse: true })
 pedidoSchema.index({ cliente: 1, estado: 1 })
 pedidoSchema.index({ estado: 1, fechaSolicitud: -1 })
 pedidoSchema.index({ 'dimensiones.esDimensionPersonalizada': 1 })
+
+// [DECISION] se pide fuera de la transaccion de creacion: dentro, todos los envios chocarian en el mismo contador.
+// El costo es que un envio que se aborta deja un hueco en la serie
+pedidoSchema.pre('save', async function () {
+  if (this.isNew && this.numero == null) this.numero = await siguienteNumero('pedido')
+})
 
 export const Pedido = model<IPedido>('Pedido', pedidoSchema)

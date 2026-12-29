@@ -150,7 +150,7 @@ function PedidoCard({ pedido }: { pedido: PedidoAdmin }) {
         {pedido.fechaEntrega && !pedido.fechaSinHora && (
           <p className="text-sm font-semibold text-texto-principal tabular-nums">{soloHora(pedido.fechaEntrega)}</p>
         )}
-        <p className="font-medium text-texto-principal text-sm">{pedido.contacto.nombre || codigoPedido(pedido._id)}</p>
+        <p className="font-medium text-texto-principal text-sm">{pedido.contacto.nombre || codigoPedido(pedido)}</p>
         <p className="text-xs text-texto-secundario">
           {[
             pedido.categoria?.nombre ?? (pedido.origen && ETIQUETAS_ORIGEN[pedido.origen]),

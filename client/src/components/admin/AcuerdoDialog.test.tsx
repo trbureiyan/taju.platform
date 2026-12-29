@@ -224,6 +224,81 @@ describe('AcuerdoDialog', () => {
     })
   })
 
+  describe('guardado parcial de la cuenta abierta', () => {
+    const casilla = () => screen.getByRole('checkbox', { name: /cuenta abierta/i })
+    const caida = () => new TypeError('Failed to fetch')
+    const rutas = () => patchMock.mock.calls.map(([ruta, cuerpo]) => [ruta.split('/').pop(), cuerpo])
+
+    // marca (o desmarca) la casilla, escribe un precio y hace fallar el acuerdo despues de guardar la marca
+    async function fallarElAcuerdo(cuentaAbierta = false) {
+      const base = { ...pedidoAdmin({}), cuentaAbierta }
+      patchMock.mockResolvedValueOnce({ ...base, cuentaAbierta: !cuentaAbierta }).mockRejectedValueOnce(caida())
+      const fns = renderizar(base)
+      await userEvent.click(casilla())
+      await userEvent.type(screen.getByLabelText('Precio total del pedido'), '90000')
+      await guardar()
+      await waitFor(() => expect(patchMock).toHaveBeenCalledTimes(2))
+      return { base, ...fns }
+    }
+
+    it.each([
+      [false, 'activada'],
+      [true, 'desactivada'],
+    ])('si falla el acuerdo (antes %s) dice que la cuenta quedo %s y conserva lo escrito', async (antes, palabra) => {
+      const { onCerrar } = await fallarElAcuerdo(antes)
+
+      const avisos = await screen.findAllByText(new RegExp(`cuenta abierta quedó ${palabra}, pero el acuerdo no`, 'i'))
+      expect(avisos.length).toBeGreaterThan(0)
+      expect(screen.getByLabelText('Precio total del pedido')).toHaveValue('90000')
+      expect(onCerrar).not.toHaveBeenCalled()
+    })
+
+    it('reintentar sin tocar la casilla no repite la marca y cierra', async () => {
+      const { base, onCerrar } = await fallarElAcuerdo()
+      patchMock.mockResolvedValueOnce({ ...base, cuentaAbierta: true, total: 90000 })
+      await guardar()
+
+      await waitFor(() => expect(onCerrar).toHaveBeenCalled())
+      expect(rutas().slice(2)).toEqual([['acuerdo', { total: 90000 }]])
+    })
+
+    it('si se revierte la casilla antes de reintentar, la corrige en el servidor', async () => {
+      const { base, onCerrar, onGuardado } = await fallarElAcuerdo()
+      patchMock.mockResolvedValueOnce(base).mockResolvedValueOnce({ ...base, total: 90000 })
+      await userEvent.click(casilla())
+      await guardar()
+
+      await waitFor(() => expect(onCerrar).toHaveBeenCalled())
+      expect(rutas().slice(2)).toEqual([
+        ['cuenta-abierta', { activa: false }],
+        ['acuerdo', { total: 90000 }],
+      ])
+      expect(onGuardado).toHaveBeenLastCalledWith(expect.objectContaining({ cuentaAbierta: false }))
+    })
+
+    it('si la marca falla no sigue con el acuerdo, y como no se sabe si quedo, la vuelve a enviar', async () => {
+      const base = pedidoAdmin({})
+      patchMock.mockRejectedValueOnce(caida())
+      const { onCerrar } = renderizar(base)
+      await userEvent.click(casilla())
+      await userEvent.type(screen.getByLabelText('Precio total del pedido'), '90000')
+      await guardar()
+      await waitFor(() => expect(patchMock).toHaveBeenCalledTimes(1))
+      expect(onCerrar).not.toHaveBeenCalled()
+
+      // la respuesta pudo perderse con el cambio ya aplicado: al desmarcar hay que decirlo
+      patchMock.mockResolvedValueOnce(base).mockResolvedValueOnce(base)
+      await userEvent.click(casilla())
+      await guardar()
+
+      await waitFor(() => expect(onCerrar).toHaveBeenCalled())
+      expect(rutas().slice(1)).toEqual([
+        ['cuenta-abierta', { activa: false }],
+        ['acuerdo', { total: 90000 }],
+      ])
+    })
+  })
+
   describe('hora fuera de la lista del dia', () => {
     const horaElegida = () =>
       (screen.getByLabelText('Hora acordada') as HTMLSelectElement).selectedOptions[0]?.textContent ?? ''

@@ -43,7 +43,7 @@ export function TarjetaPedido({ pedido }: { pedido: Pedido }) {
           <div className="min-w-0">
             <p className="font-medium text-texto-principal truncate">{pedido.producto.nombre}</p>
             <p className="text-xs text-texto-tenue">
-              {ETIQUETAS_FAMILIA[pedido.categoria.familia]} · <span className="font-mono">{codigoPedido(pedido._id)}</span>
+              {ETIQUETAS_FAMILIA[pedido.categoria.familia]} · <span className="font-mono">{codigoPedido(pedido)}</span>
             </p>
           </div>
           <span
