@@ -3,6 +3,7 @@ import { Types } from 'mongoose'
 import { conectarMongoDePrueba, desconectarMongoDePrueba, limpiarColecciones } from '../../test/mongo.js'
 import { crearCatalogoYCliente, inputPedido } from '../../test/fixtures.js'
 import { Pedido } from '../../models/Pedido.js'
+import { Usuario } from '../../models/Usuario.js'
 import { crearPedido } from './pedidos.service.js'
 
 beforeAll(conectarMongoDePrueba)
@@ -29,10 +30,14 @@ describe('numero corto de pedido', () => {
     expect(taller.numero).toBe(2)
   })
 
-  it('no repite numero con envios simultaneos', async () => {
+  // cuentas distintas: los envios de una misma cuenta se serializan antes de llegar al contador
+  it('no repite numero con envios simultaneos de varias cuentas, con la serie sin estrenar', async () => {
     const datos = await ids()
+    const cuentas = await Usuario.create(
+      [1, 2, 3, 4, 5].map((n) => ({ nombre: 'Ana', email: `ana-${n}@taju.co`, password: 'hash-no-relevante' })),
+    )
     const creados = await Promise.all(
-      [1, 2, 3, 4, 5].map((n) => crearPedido({ ...inputPedido(datos), descripcion: `Topper ${n}` })),
+      cuentas.map((c) => crearPedido({ ...inputPedido(datos), clienteId: String(c._id) })),
     )
     expect(new Set(creados.map((p) => p.numero)).size).toBe(5)
   })

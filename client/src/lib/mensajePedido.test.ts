@@ -41,4 +41,10 @@ describe('mensajeAlCliente', () => {
     const texto = mensajeAlCliente(pedido({ _id: 'abc123', nombre: 'Topper luna' }))
     expect(texto).toBe(`Hola Laura, te escribimos de TaJú por tu solicitud ${codigoPedido({ _id: 'abc123' })} (Topper luna).`)
   })
+
+  it('usa el numero del pedido en los dos mensajes', () => {
+    const p = { ...pedido({ _id: 'abc123' }), numero: 482 }
+    expect(mensajeResumenPedido(p)).toContain('TJ-0482')
+    expect(mensajeAlCliente({ _id: 'abc123', numero: 482, contacto: p.contacto, descripcion: 'Topper' })).toContain('TJ-0482')
+  })
 })
