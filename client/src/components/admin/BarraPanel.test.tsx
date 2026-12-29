@@ -8,8 +8,8 @@ import { useAuth } from '../../contexts/AuthContext'
 vi.mock('../../contexts/AuthContext', () => ({ useAuth: vi.fn() }))
 vi.mock('../../hooks/useDespertarServidor', () => ({ useDespertarServidor: vi.fn() }))
 
-const logout = vi.fn()
 function renderEn(ruta: string, rol: 'administrador' | 'cliente' = 'administrador') {
+  const logout = vi.fn()
   vi.mocked(useAuth).mockReturnValue({
     usuario: { rol } as never,
     autenticado: true,
@@ -24,6 +24,7 @@ function renderEn(ruta: string, rol: 'administrador' | 'cliente' = 'administrado
       </Layout>
     </MemoryRouter>,
   )
+  return { logout }
 }
 
 describe('navegación del panel', () => {
@@ -52,7 +53,7 @@ describe('navegación del panel', () => {
   })
 
   it('"Salir" cierra la sesión', async () => {
-    renderEn('/admin')
+    const { logout } = renderEn('/admin')
     await userEvent.click(screen.getByRole('button', { name: 'Salir' }))
     expect(logout).toHaveBeenCalled()
   })

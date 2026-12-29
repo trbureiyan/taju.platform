@@ -12,6 +12,7 @@ import { TarjetaTaller } from '../../components/admin/TarjetaTaller'
 import { DetallePedido } from '../../components/admin/DetallePedido'
 import { PanelPedidos } from '../../components/admin/PanelPedidos'
 import { useAhora } from '../../hooks/useAhora'
+import { useMedia } from '../../hooks/useMedia'
 import { codigoPedido, normalizarPedido } from '../../lib/pedido'
 import {
   SIGUIENTE_ESTADO,
@@ -53,6 +54,8 @@ export function AdminPedidosPage() {
   const [cargandoCerrados, setCargandoCerrados] = useState(false)
   const { avisar } = useSnackbar()
   const ahora = useAhora()
+  // desde xl el panel va al lado del tablero; por debajo lo tapa
+  const alLado = useMedia('(min-width: 1280px)')
   // tras un 403, lo que llegue de una carga anterior no vuelve a pintar datos
   const sinPermiso = useRef(false)
   // el pedido que acaba de cambiar: su tarjeta se vuelve a montar en otra columna y el foco se perderia
@@ -215,8 +218,22 @@ export function AdminPedidosPage() {
   function cerrar(id: string) {
     const quedan = abiertos.filter((a) => a !== id)
     setAbiertos(quedan)
-    // sin pestañas el panel desaparece con el foco adentro: vuelve a la tarjeta que lo abrio
-    if (quedan.length === 0) setTimeout(() => document.querySelector<HTMLElement>(`[data-pedido="${id}"]`)?.focus())
+    // el boton que se acaba de usar desaparece: el foco no puede quedar suelto
+    if (quedan.length === 0) {
+      // sin pestañas no hay panel: vuelve a la tarjeta, o a su columna si el pedido ya no esta a la vista
+      const estado = pedidos.find((p) => p._id === id)?.estado
+      const etapa = estado && etapaDe(estado)
+      setTimeout(() =>
+        (
+          document.querySelector<HTMLElement>(`[data-pedido="${id}"]`) ??
+          document.getElementById(etapa ? `etapa-${etapa}` : 'cerrados') ??
+          document.getElementById(`etapa-${ETAPAS[0].id}`)
+        )?.focus(),
+      )
+    } else if (id !== activo?._id) {
+      // al cerrar la activa, el panel enfoca solo al pasar a otra
+      setTimeout(() => document.querySelector<HTMLElement>('[data-titulo-panel]')?.focus())
+    }
     if (id === activoId) setActivoId(quedan[quedan.length - 1] ?? null)
   }
 
@@ -250,7 +267,8 @@ export function AdminPedidosPage() {
 
   return (
     <section className="xl:flex xl:items-start xl:gap-3">
-      <div className="min-w-0 flex-1">
+      {/* tapado por el panel no debe recibir foco; la correccion es un dialogo que vive aqui dentro */}
+      <div className="min-w-0 flex-1" inert={Boolean(activo) && !alLado && !corrigiendo}>
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
         <h1 className="mr-auto text-h2 font-semibold text-texto-principal">Gestión de pedidos</h1>
 

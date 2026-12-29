@@ -55,7 +55,7 @@ export function TarjetaTaller({
         aria-label={`Abrir pedido ${codigoPedido(pedido)} de ${pedido.contacto.nombre}`}
         aria-pressed={abierto}
         onClick={onAbrir}
-        className="flex min-h-boton w-full cursor-pointer flex-col rounded-boton text-left outline-none focus-visible:shadow-foco"
+        className="flex min-h-boton w-full cursor-pointer flex-col rounded-boton text-left outline-none [overflow-wrap:anywhere] focus-visible:shadow-foco"
       >
         <span className="font-semibold text-texto-principal">{pedido.contacto.nombre}</span>
         <span className="line-clamp-2 text-sm text-texto-secundario">{queEs(pedido)}</span>
