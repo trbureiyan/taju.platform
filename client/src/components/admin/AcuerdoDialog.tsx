@@ -9,6 +9,7 @@ import { isoDesdePartes, mensajeDeError, partesBogota } from '../../lib/pedidoAd
 import { ANTICIPO_PORCENTAJE } from '../../lib/politicas'
 import { esDiaConServicio, horaEnPalabras, horasParaAcordar } from '../../lib/horario'
 import { Button } from '../ui/Button'
+import { Casilla } from '../ui/Casilla'
 import { Dialog } from '../ui/Dialog'
 import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
@@ -60,7 +61,12 @@ function FormularioAcuerdo({
   const [detalle, setDetalle] = useState(pedido.entrega.detalle)
   const [monto, setMonto] = useState(pedido.pago ? String(pedido.pago.monto) : '')
   const [medio, setMedio] = useState<MedioPago>(pedido.pago?.medio ?? 'nequi')
-  const [errores, setErrores] = useState<{ fecha?: string; monto?: string }>({})
+  const [total, setTotal] = useState(pedido.total ? String(pedido.total) : '')
+  const [cuentaAbierta, setCuentaAbierta] = useState(Boolean(pedido.cuentaAbierta))
+  // lo que el server tiene guardado, no lo que habia al abrir; null = no se sabe (la peticion fallo y pudo aplicarse)
+  const [cuentaGuardada, setCuentaGuardada] = useState<boolean | null>(Boolean(pedido.cuentaAbierta))
+  const [avisoParcial, setAvisoParcial] = useState('')
+  const [errores, setErrores] = useState<{ fecha?: string; monto?: string; total?: string }>({})
   const [guardando, setGuardando] = useState(false)
   const { avisar } = useSnackbar()
 
@@ -95,6 +101,14 @@ function FormularioAcuerdo({
     } else if (montoNuevo !== null && montoNuevo > MONTO_MAXIMO) {
       nuevos.monto = 'El anticipo admite hasta $100.000.000. Revisa que no sobren ceros.'
     }
+    const totalNuevo = total.trim() ? leerPesos(total) : null
+    if (total.trim() && totalNuevo === null) {
+      nuevos.total = 'Escribe el precio en pesos, sin decimales: un monto entero mayor a 0. Por ejemplo, 90.000.'
+    } else if (totalNuevo !== null && totalNuevo > MONTO_MAXIMO) {
+      nuevos.total = 'El precio admite hasta $100.000.000. Revisa que no sobren ceros.'
+    } else if (totalNuevo !== null && montoNuevo !== null && montoNuevo > totalNuevo) {
+      nuevos.monto = 'El anticipo no puede ser mayor que el precio total.'
+    }
     setErrores(nuevos)
     if (Object.keys(nuevos).length > 0) return
 
@@ -112,19 +126,37 @@ function FormularioAcuerdo({
       cuerpo.pago = null
       cuerpo.pagoAnterior = { monto: pedido.pago.monto, medio: pedido.pago.medio }
     }
-    if (Object.keys(cuerpo).length === 0) {
+    if (totalNuevo !== (pedido.total ?? null)) cuerpo.total = totalNuevo
+    const cambioCuenta = cuentaAbierta !== cuentaGuardada
+    if (Object.keys(cuerpo).length === 0 && !cambioCuenta) {
       onCerrar()
       return
     }
 
     setGuardando(true)
+    setAvisoParcial('')
+    let marcaGuardada: boolean | null = null
     try {
-      const actualizado = await api.patch<PedidoAdmin>(`/pedidos/${pedido._id}/acuerdo`, cuerpo)
-      onGuardado(actualizado)
+      // la marca va primero y se pinta aunque despues falle el acuerdo: ya quedo guardada
+      if (cambioCuenta) {
+        setCuentaGuardada(null)
+        onGuardado(await api.patch<PedidoAdmin>(`/pedidos/${pedido._id}/cuenta-abierta`, { activa: cuentaAbierta }))
+        setCuentaGuardada(cuentaAbierta)
+        marcaGuardada = cuentaAbierta
+      }
+      if (Object.keys(cuerpo).length > 0) {
+        onGuardado(await api.patch<PedidoAdmin>(`/pedidos/${pedido._id}/acuerdo`, cuerpo))
+      }
       avisar(`Acuerdo de ${codigoPedido(pedido)} guardado.`)
       onCerrar()
     } catch (err) {
-      avisar(mensajeDeError(err, 'No pudimos guardar el acuerdo. Prueba de nuevo.'), { tono: 'error' })
+      const motivo = mensajeDeError(err, 'No pudimos guardar el acuerdo. Prueba de nuevo.')
+      if (marcaGuardada === null) avisar(motivo, { tono: 'error' })
+      else {
+        const parcial = `La cuenta abierta quedó ${marcaGuardada ? 'activada' : 'desactivada'}, pero el acuerdo no.`
+        setAvisoParcial(parcial)
+        avisar(`${parcial} ${motivo}`, { tono: 'error' })
+      }
     } finally {
       setGuardando(false)
     }
@@ -172,6 +204,15 @@ function FormularioAcuerdo({
         <Input label="Dirección de entrega" maxLength={200} value={detalle} onChange={(e) => setDetalle(e.target.value)} />
       )}
 
+      <Input
+        label="Precio total del pedido"
+        inputMode="numeric"
+        value={total}
+        onChange={(e) => setTotal(e.target.value)}
+        error={errores.total}
+        className="tabular-nums"
+      />
+
       <div className="grid grid-cols-2 gap-3">
         <Input
           label="Anticipo recibido"
@@ -190,6 +231,14 @@ function FormularioAcuerdo({
           ))}
         </Select>
       </div>
+
+      <Casilla
+        etiqueta="Cliente de cuenta abierta: paga después. Sus pedidos pueden producirse sin anticipo."
+        checked={cuentaAbierta}
+        onChange={(e) => setCuentaAbierta(e.target.checked)}
+      />
+
+      {avisoParcial && <p className="text-sm text-aviso-texto">{avisoParcial}</p>}
 
       <div className="flex justify-end gap-2">
         <Button type="button" variante="fantasma" disabled={guardando} onClick={onCerrar}>

@@ -134,6 +134,8 @@ export interface Pedido {
   // lo que pidio el cliente; fechaEntrega es la acordada con el taller
   fechaDeseada: string | null
   fechaEntrega: string | null
+  // precio acordado; ausente en pedidos anteriores
+  total?: number | null
   pago: { monto: number; medio: MedioPago; registradoEn: string } | null
   contactadoEn: string | null
   confirmacionDimensionPersonalizada: boolean
@@ -156,6 +158,8 @@ export type PedidoAdmin = Omit<Pedido, 'cliente' | SoloWeb> &
     responsable?: string
     // dia de entrega sin hora acordada
     fechaSinHora?: boolean
+    // cliente que paga despues: produce sin anticipo. Solo lo manda el server al panel
+    cuentaAbierta?: boolean
   }
 
 export const ETIQUETAS_ORIGEN: Record<OrigenPedido, string> = {

@@ -224,6 +224,23 @@ describe('AdminPedidosPage', () => {
     expect(screen.queryByRole('button', { name: 'Cancelar pedido' })).not.toBeInTheDocument()
   })
 
+  it('si el acuerdo falla tras marcar la cuenta, las otras filas del mismo celular ya la muestran', async () => {
+    const uno = pedidoAdmin({ _id: 'abc123' })
+    const otro = pedidoAdmin({ _id: 'def456' })
+    vi.mocked(api.get).mockResolvedValueOnce([uno, otro])
+    vi.mocked(api.patch)
+      .mockResolvedValueOnce({ ...uno, cuentaAbierta: true })
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    renderizar()
+
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Registrar acuerdo' }))[0])
+    await userEvent.click(screen.getByRole('checkbox', { name: /cuenta abierta/i }))
+    await userEvent.type(screen.getByLabelText('Precio total del pedido'), '90000')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar acuerdo' }))
+
+    await waitFor(() => expect(screen.getAllByText('Cuenta abierta')).toHaveLength(2))
+  })
+
   describe('columna fija de estado y acción', () => {
     // la columna va fija sobre el resto de la tabla: un control fuera de ella puede quedar tapado al recibir el foco
     it('reune el estado y todas las acciones de la fila, incluido el acuerdo', async () => {

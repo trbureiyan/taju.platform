@@ -106,6 +106,8 @@ export interface IPedido extends Document {
   fechaDeseada: Date | null
   fechaEntrega: Date | null
   pago: IPago | null
+  // precio acordado del pedido completo; el saldo es total menos anticipo y no se guarda
+  total: number | null
   // primera vez que el taller le escribio al cliente; mide la promesa de contacto
   contactadoEn: Date | null
   // el admin la marca explicito antes de avanzar a en_produccion cuando esDimensionPersonalizada es true
@@ -211,6 +213,7 @@ const pedidoSchema = new Schema<IPedido>({
   fechaDeseada: { type: Date, default: null },
   fechaEntrega: { type: Date, default: null },
   pago: { type: pagoSchema, default: null },
+  total: { type: Number, default: null, min: 1 },
   contactadoEn: { type: Date, default: null },
   confirmacionDimensionPersonalizada: { type: Boolean, default: false },
   historialEstados: [historialEstadoSchema],
