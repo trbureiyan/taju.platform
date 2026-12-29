@@ -223,9 +223,16 @@ export function AdminCatalogoPage() {
               <li key={p._id}>
                 <ProductoAbierto
                   producto={p}
-                  onColor={(colorLamina) =>
-                    setProductos((prev) => prev.map((x) => (x._id === p._id ? { ...x, colorLamina } : x)))
+                  onColor={(colorLamina, foto) =>
+                    // si mientras respondia cambio la principal, ese color ya no es de la foto que se ve
+                    setProductos((prev) =>
+                      prev.map((x) => (x._id === p._id && x.imagenes[0] === foto ? { ...x, colorLamina } : x)),
+                    )
                   }
+                  onRecargarFotos={async () => {
+                    const { imagenes, colorLamina } = await api.get<Producto>(`/productos/${p._id}`)
+                    setProductos((prev) => prev.map((x) => (x._id === p._id ? { ...x, imagenes, colorLamina } : x)))
+                  }}
                   onCerrar={() => cerrarEdicion(p._id)}
                 >
                   <FormProducto

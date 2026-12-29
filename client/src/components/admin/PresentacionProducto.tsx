@@ -1,6 +1,6 @@
 import { useEffect, useState, type MouseEvent } from 'react'
 import { Pipette } from 'lucide-react'
-import { api } from '../../lib/api'
+import { api, ErrorApi } from '../../lib/api'
 import { leerPixeles } from '../../lib/canvasLamina'
 import { COLOR_MARCA, colorEnPunto, coloresDeFoto, MUESTRAS_MARCA, textoSobre, type Pixeles } from '../../lib/lamina'
 import type { Producto } from '../../types'
@@ -20,8 +20,12 @@ type Lectura = { pixeles: Pixeles; colores: ReturnType<typeof coloresDeFoto> } |
 
 interface PresentacionProductoProps {
   producto: Producto
-  /** Recibe el color guardado; null = automático. */
-  onColor: (color: string | null) => void
+  /** Recibe el color guardado (null = automático) y la foto principal sobre la que se eligió. */
+  onColor: (color: string | null, foto: string | undefined) => void
+  /** El servidor no guardó porque la foto principal ya es otra: hay que volver a traerla. */
+  onFotoCambiada: (mensaje: string) => void
+  /** Aviso que debe seguir a la vista aunque cambie la foto. */
+  aviso?: string | null
   onCerrar: () => void
 }
 
@@ -30,7 +34,7 @@ interface PresentacionProductoProps {
  * del producto (se cambian en Editar). El color se prueba sin guardar y se confirma con "Guardar color".
  * Quien la monta debe darle como `key` la foto principal: al cambiar la foto, el color probado ya no vale.
  */
-export function PresentacionProducto({ producto, onColor, onCerrar }: PresentacionProductoProps) {
+export function PresentacionProducto({ producto, onColor, onFotoCambiada, aviso, onCerrar }: PresentacionProductoProps) {
   const foto = producto.imagenes?.[0]
   const guardado = producto.colorLamina ?? null
   const [lectura, setLectura] = useState<Lectura | undefined>(undefined)
@@ -81,11 +85,20 @@ export function PresentacionProducto({ producto, onColor, onCerrar }: Presentaci
     setGuardando(true)
     setError(null)
     try {
-      await api.patch<Producto>(`/productos/${producto._id}`, { colorLamina: actual })
-      onColor(actual)
+      // el servidor solo guarda si la principal sigue siendo esta
+      await api.patch<Producto>(`/productos/${producto._id}`, { colorLamina: actual, fotoPrincipal: foto ?? null })
+      onColor(actual, foto)
       setElegido(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pudimos guardar el color')
+      if (err instanceof ErrorApi && err.estado === 409) {
+        // lo probado era para la foto anterior: se descarta, nunca se reaplica solo
+        setElegido(null)
+        setEscrito(null)
+        setGotero(false)
+        onFotoCambiada(err.message)
+      } else {
+        setError(err instanceof Error ? err.message : 'No pudimos guardar el color')
+      }
     } finally {
       setGuardando(false)
     }
@@ -205,7 +218,7 @@ export function PresentacionProducto({ producto, onColor, onCerrar }: Presentaci
         {producto.nombre.length > 70 && (
           <p className="text-xs text-aviso-texto">Con un nombre tan largo el título se encoge. Acórtalo si puedes.</p>
         )}
-        {error && <p role="alert" className="text-sm text-error-texto">{error}</p>}
+        {(error ?? aviso) && <p role="alert" className="text-sm text-error-texto">{error ?? aviso}</p>}
 
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variante="fantasma" disabled={guardando} onClick={onCerrar}>Cerrar</Button>

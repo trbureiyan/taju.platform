@@ -143,6 +143,9 @@ type PrecioParcial = {
 }
 
 // hay documentos antiguos con el precio a medias: lo que falta se lee como vacio en los dos lados
+const MENSAJE_FOTO_CAMBIADA =
+  'La foto principal cambió mientras elegías el color. Revisa la lámina con la foto actual y vuelve a elegir.'
+
 const comparable = (precio?: PrecioParcial | null) =>
   JSON.stringify([precio?.unitario ?? null, (precio?.escalas ?? []).map((e) => [e.cantidadMinima ?? null, e.precioUnitario ?? null])])
 
@@ -194,8 +197,10 @@ export async function actualizarProducto(
     colorLamina: string | null
     activo: boolean
   }>,
-  precioAnterior?: PrecioParcial,
+  // lo que la persona tenia delante al editar: si ya no es lo guardado, no se escribe nada
+  visto: { precioAnterior?: PrecioParcial; fotoPrincipal?: string | null } = {},
 ) {
+  const { precioAnterior, fotoPrincipal = null } = visto
   if (datos.precio) {
     const productoActual = await Producto.findOne({ _id: { $eq: id } }).populate('categoria', 'familia').lean()
     if (!productoActual || !productoActual.categoria) throw new AppError(404, 'Producto no encontrado')
@@ -203,19 +208,30 @@ export async function actualizarProducto(
   }
   // set + save y no findByIdAndUpdate: corre los validadores del modelo sobre lo que cambia
   const producto = await Producto.findOne({ _id: { $eq: id } })
-  if (producto && datos.precio && precioAnterior) {
+  if (!producto) throw new AppError(404, 'Producto no encontrado')
+  // condiciones que viajan en el filtro de la escritura: comprobar antes y escribir despues dejaba un hueco
+  const exigido: Record<string, unknown> = {}
+  if (datos.precio && precioAnterior) {
     // tal como esta guardado: el guardado exige que siga igual, o dos ediciones a la vez se pisaban
     const guardado = await Producto.findOne({ _id: { $eq: id } }, 'precio').lean()
     if (comparable(guardado?.precio) !== comparable(precioAnterior)) throw new AppError(409, MENSAJE_PRECIO_CAMBIADO)
-    producto.$where = { precio: guardado?.precio ?? null }
+    exigido.precio = guardado?.precio ?? null
   }
+  // el color elegido es de una foto concreta. La comprobacion previa hace falta aparte del filtro: si el
+  // color no cambia respecto al guardado, save no escribe nada y el filtro no llega a mirarse
+  const fotoCambiada = (actual?: string) => datos.colorLamina !== undefined && (actual ?? null) !== fotoPrincipal
+  if (fotoCambiada(producto.imagenes[0])) throw new AppError(409, MENSAJE_FOTO_CAMBIADA)
+  if (datos.colorLamina !== undefined) {
+    exigido['imagenes.0'] = fotoPrincipal === null ? { $exists: false } : { $eq: fotoPrincipal }
+  }
+  if (Object.keys(exigido).length > 0) producto.$where = exigido
   try {
-    await producto?.set(datos).save({ validateModifiedOnly: true })
+    await producto.set(datos).save({ validateModifiedOnly: true })
   } catch (err) {
-    if (err instanceof mongoose.Error.DocumentNotFoundError) throw new AppError(409, MENSAJE_PRECIO_CAMBIADO)
-    throw err
+    if (!(err instanceof mongoose.Error.DocumentNotFoundError)) throw err
+    const actual = await Producto.findOne({ _id: { $eq: id } }, 'imagenes').lean()
+    throw new AppError(409, fotoCambiada(actual?.imagenes?.[0]) ? MENSAJE_FOTO_CAMBIADA : MENSAJE_PRECIO_CAMBIADO)
   }
-  if (!producto) throw new AppError(404, 'Producto no encontrado')
   return producto
 }
 

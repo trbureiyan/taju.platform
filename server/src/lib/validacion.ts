@@ -15,6 +15,7 @@ export const MENSAJES_VALIDACION = {
   escalaImposible: 'Ninguna escala puede empezar en más de 10.000 unidades: es lo máximo que se puede pedir.',
   imagenInvalida: 'Las imágenes del producto deben ser direcciones https.',
   colorInvalido: 'El color debe tener la forma #RRGGBB.',
+  colorSinFoto: 'Para guardar el color hay que decir sobre qué foto principal se eligió.',
   medidaCategoria: 'Las medidas sugeridas admiten hasta 1.000 cm, con un decimal como máximo.',
   especificacionLarga: 'Un producto admite hasta 30 especificaciones, con nombres de 60 caracteres y valores de 200.',
   nombreSinLetras: 'El nombre necesita al menos una letra.',

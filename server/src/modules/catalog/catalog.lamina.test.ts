@@ -1,3 +1,4 @@
+import mongoose from 'mongoose'
 import request from 'supertest'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { conectarMongoDePrueba, desconectarMongoDePrueba, limpiarColecciones } from '../../test/mongo.js'
@@ -34,6 +35,8 @@ const subir = (id: string) =>
     .post(`/api/productos/${id}/fotos`)
     .set('Authorization', auth)
     .attach('imagenes', PNG, { filename: 'foto.png', contentType: 'image/png' })
+// como lo envia el panel: el color junto con la foto principal sobre la que se eligio
+const elegir = (id: string, colorLamina: string | null, fotoPrincipal: string | null) => editar(id, { colorLamina, fotoPrincipal })
 const colorGuardado = async (id: string) => (await Producto.findById(id).lean())?.colorLamina
 
 describe('color de la lamina', () => {
@@ -41,12 +44,15 @@ describe('color de la lamina', () => {
   beforeEach(async () => {
     await Usuario.create({ _id: ADMIN, nombre: 'Taller', email: 'taller@taju.co', password: 'hash', rol: 'administrador' })
   })
-  afterEach(limpiarColecciones)
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    await limpiarColecciones()
+  })
   afterAll(desconectarMongoDePrueba)
 
   it('guarda el color elegido, en mayusculas', async () => {
     const id = await producto([A])
-    const respuesta = await editar(id, { colorLamina: '#152b90' })
+    const respuesta = await elegir(id, '#152b90', A)
 
     expect(respuesta.status).toBe(200)
     expect(respuesta.body.colorLamina).toBe('#152B90')
@@ -56,14 +62,14 @@ describe('color de la lamina', () => {
   it('null devuelve el producto al color automatico', async () => {
     const id = await producto([A], '#152B90')
 
-    expect((await editar(id, { colorLamina: null })).status).toBe(200)
+    expect((await elegir(id, null, A)).status).toBe(200)
     expect(await colorGuardado(id)).toBeNull()
   })
 
   it.each(['rojo', '#FFF', '152B90', '#GGGGGG', ''])('rechaza "%s"', async (colorLamina) => {
     const id = await producto([A])
 
-    expect((await editar(id, { colorLamina })).status).toBe(400)
+    expect((await elegir(id, colorLamina, A)).status).toBe(400)
     expect(await colorGuardado(id)).toBeNull()
   })
 
@@ -100,5 +106,88 @@ describe('color de la lamina', () => {
     const id = await producto([A], '#152B90')
 
     expect((await subir(id)).body.colorLamina).toBe('#152B90')
+  })
+
+  describe('guardar un color elegido sobre una foto que ya no es la principal', () => {
+    async function esperarRechazo(id: string, respuesta: request.Response, color: string | null = null) {
+      expect([respuesta.status, await colorGuardado(id)]).toEqual([409, color])
+      expect(respuesta.body.error).toMatch(/foto principal cambió/)
+    }
+
+    it('otra persona puso otra foto de principal', async () => {
+      const id = await producto([A, B])
+      await fotos(id, 'principal', B)
+
+      await esperarRechazo(id, await elegir(id, '#001122', A))
+    })
+
+    it('otra persona quito la principal', async () => {
+      const id = await producto([A, B])
+      await fotos(id, 'quitar', A)
+
+      await esperarRechazo(id, await elegir(id, '#001122', A))
+    })
+
+    it('al producto sin fotos le subieron la primera', async () => {
+      const id = await producto()
+      await subir(id)
+
+      await esperarRechazo(id, await elegir(id, '#001122', null))
+    })
+
+    it('volver al automatico desde una vista vieja no borra el color de la foto nueva', async () => {
+      const id = await producto([A, B])
+      await fotos(id, 'principal', B)
+      await elegir(id, '#334455', B)
+
+      await esperarRechazo(id, await elegir(id, null, A), '#334455')
+    })
+
+    it('si la foto cambia entre la comprobacion y la escritura, no se guarda', async () => {
+      const id = await producto([A, B])
+      const guardar = mongoose.Model.prototype.save
+      vi.spyOn(Producto.prototype, 'save').mockImplementationOnce(async function (this: mongoose.Document, opciones) {
+        await Producto.collection.updateOne({ _id: new mongoose.Types.ObjectId(id) }, { $set: { imagenes: [B, A] } })
+        return guardar.call(this, opciones)
+      })
+
+      await esperarRechazo(id, await elegir(id, '#001122', A))
+    })
+
+    it('rechazado el color, tampoco se guarda lo demas de esa peticion', async () => {
+      const id = await producto([B])
+      await editar(id, { nombre: 'Otro nombre', colorLamina: '#001122', fotoPrincipal: A })
+
+      expect((await Producto.findById(id).lean())?.nombre).toBe('Topper')
+    })
+
+    it('sin decir sobre que foto se eligio no se guarda ningun color', async () => {
+      const id = await producto([A])
+
+      expect((await editar(id, { colorLamina: '#001122' })).status).toBe(400)
+      expect((await editar(id, { colorLamina: null })).status).toBe(400)
+      expect(await colorGuardado(id)).toBeNull()
+    })
+  })
+
+  it('un producto sin fotos guarda su color diciendo que no tiene foto', async () => {
+    const id = await producto()
+
+    expect((await elegir(id, '#152B90', null)).status).toBe(200)
+    expect(await colorGuardado(id)).toBe('#152B90')
+  })
+
+  it('cambiar solo las fotos secundarias no impide guardar el color', async () => {
+    const id = await producto([A, B])
+    await fotos(id, 'quitar', B)
+
+    expect((await elegir(id, '#152B90', A)).status).toBe(200)
+  })
+
+  it('editar el nombre o el estado no pide la foto', async () => {
+    const id = await producto([A], '#152B90')
+
+    expect((await editar(id, { nombre: 'Topper nuevo', activo: false })).status).toBe(200)
+    expect(await colorGuardado(id)).toBe('#152B90')
   })
 })

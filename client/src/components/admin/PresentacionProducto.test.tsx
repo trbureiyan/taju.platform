@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { PresentacionProducto } from './PresentacionProducto'
-import { api } from '../../lib/api'
+import { api, ErrorApi } from '../../lib/api'
 import { leerPixeles } from '../../lib/canvasLamina'
 import type { Producto } from '../../types'
 
@@ -23,11 +23,13 @@ const FOTO = {
   datos: new Uint8ClampedArray([...Array(6).fill(BLANCO), ...Array(3).fill(AZUL), ROJO].flat()),
 }
 
+const FOTO_URL = 'https://res.cloudinary.test/blondas.jpg'
+
 const producto = (parcial: Partial<Producto> = {}) =>
   ({
     _id: 'p1',
     nombre: 'Blondas con tu logo',
-    imagenes: ['https://res.cloudinary.test/blondas.jpg'],
+    imagenes: [FOTO_URL],
     precio: { unitario: null, escalas: [{ cantidadMinima: 12, precioUnitario: 1500 }] },
     ...parcial,
   }) as Producto
@@ -38,9 +40,12 @@ const guardar = () => screen.getByRole('button', { name: 'Guardar color' })
 async function abrir(parcial: Partial<Producto> = {}) {
   const onColor = vi.fn()
   const onCerrar = vi.fn()
-  render(<PresentacionProducto producto={producto(parcial)} onColor={onColor} onCerrar={onCerrar} />)
+  const onFotoCambiada = vi.fn()
+  render(
+    <PresentacionProducto producto={producto(parcial)} onColor={onColor} onFotoCambiada={onFotoCambiada} onCerrar={onCerrar} />,
+  )
   if (parcial.imagenes?.length !== 0) await screen.findByRole('button', { name: 'Color #B50A11' })
-  return { onColor, onCerrar }
+  return { onColor, onCerrar, onFotoCambiada }
 }
 
 beforeEach(() => {
@@ -69,8 +74,8 @@ describe('PresentacionProducto', () => {
     expect(api.patch).not.toHaveBeenCalled()
 
     await userEvent.click(guardar())
-    expect(api.patch).toHaveBeenCalledWith('/productos/p1', { colorLamina: '#B50A11' })
-    expect(onColor).toHaveBeenCalledWith('#B50A11')
+    expect(api.patch).toHaveBeenCalledWith('/productos/p1', { colorLamina: '#B50A11', fotoPrincipal: FOTO_URL })
+    expect(onColor).toHaveBeenCalledWith('#B50A11', FOTO_URL)
   })
 
   it('un producto con color guardado puede volver al automatico', async () => {
@@ -82,8 +87,8 @@ describe('PresentacionProducto', () => {
     expect(lamina()).toHaveStyle({ backgroundColor: '#152B90' })
     await userEvent.click(guardar())
 
-    expect(api.patch).toHaveBeenCalledWith('/productos/p1', { colorLamina: null })
-    expect(onColor).toHaveBeenCalledWith(null)
+    expect(api.patch).toHaveBeenCalledWith('/productos/p1', { colorLamina: null, fotoPrincipal: FOTO_URL })
+    expect(onColor).toHaveBeenCalledWith(null, FOTO_URL)
   })
 
   it('acepta un color libre escrito, solo cuando esta completo', async () => {
@@ -122,7 +127,7 @@ describe('PresentacionProducto', () => {
 
   it('si no puede leer la foto lo dice y usa el morado de la marca', async () => {
     vi.mocked(leerPixeles).mockRejectedValue(new Error('tainted'))
-    render(<PresentacionProducto producto={producto()} onColor={vi.fn()} onCerrar={vi.fn()} />)
+    render(<PresentacionProducto producto={producto()} onColor={vi.fn()} onFotoCambiada={vi.fn()} onCerrar={vi.fn()} />)
 
     expect(await screen.findByText(/No pudimos leer el color de la foto/)).toBeInTheDocument()
     expect(lamina()).toHaveStyle({ backgroundColor: '#853DA2' })
@@ -149,6 +154,28 @@ describe('PresentacionProducto', () => {
     expect(lamina()).toHaveStyle({ backgroundColor: '#B50A11' })
     expect(onColor).not.toHaveBeenCalled()
     await waitFor(() => expect(guardar()).toBeEnabled())
+  })
+
+  it('sin foto, guarda el color diciendo que no hay foto', async () => {
+    await abrir({ imagenes: [] })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Color #F6C21B' }))
+    await userEvent.click(guardar())
+
+    expect(api.patch).toHaveBeenCalledWith('/productos/p1', { colorLamina: '#F6C21B', fotoPrincipal: null })
+  })
+
+  it('si la foto principal ya es otra, descarta el color probado y pide recargar', async () => {
+    vi.mocked(api.patch).mockRejectedValueOnce(new ErrorApi('La foto principal cambió mientras elegías el color.', 409))
+    const { onColor, onFotoCambiada } = await abrir()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Color #B50A11' }))
+    await userEvent.click(guardar())
+
+    expect(onFotoCambiada).toHaveBeenCalledWith('La foto principal cambió mientras elegías el color.')
+    expect(onColor).not.toHaveBeenCalled()
+    expect(lamina()).toHaveStyle({ backgroundColor: '#152B90' })
+    expect(guardar()).toBeDisabled()
   })
 
   it('cerrar vuelve a la lista', async () => {
