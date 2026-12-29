@@ -1,33 +1,26 @@
-import { useEffect, useRef, useState, type FocusEvent } from 'react'
-import { MessageCircle } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { api, ErrorApi } from '../../lib/api'
 import { POR_PAGINA_CERRADOS, cargarActivos, cargarCerrados, sinRepetidos } from '../../lib/listadoPedidos'
 import type { PedidoAdmin } from '../../types'
-import { CLASES_ESTADO, ETIQUETAS_ESTADO, ETIQUETAS_MEDIO_PAGO, ETIQUETAS_ORIGEN } from '../../types'
+import { ETIQUETAS_ESTADO } from '../../types'
 import { Button } from '../../components/ui/Button'
 import { Dialog } from '../../components/ui/Dialog'
 import { useSnackbar } from '../../components/ui/Snackbar'
 import { AcuerdoDialog } from '../../components/admin/AcuerdoDialog'
 import { AnotarPedido } from '../../components/admin/AnotarPedido'
-import { codigoPedido, fechaConHora, fechaDeEntrega, normalizarPedido } from '../../lib/pedido'
-import { enlaceWhatsAppA } from '../../lib/whatsapp'
-import { mensajeAlCliente } from '../../lib/mensajePedido'
-import { limiteDeContacto } from '../../lib/horario'
+import { TarjetaTaller } from '../../components/admin/TarjetaTaller'
+import { codigoPedido, normalizarPedido } from '../../lib/pedido'
 import {
   SIGUIENTE_ESTADO,
   SIN_PERMISO,
   estaSinContactar,
   estaVencida,
-  faltantesParaAvanzar,
   mensajeDeError,
-  promesaVencida,
   requiereConfirmacionDimension,
-  sePuedeCancelar,
-  sePuedeCorregir,
-  textoEntrega,
 } from '../../lib/pedidoAdmin'
+import { ETAPAS, esAtrasado, esParaHoy, etapaDe, porUrgencia } from '../../lib/tablero'
 
-type Filtro = 'todos' | 'sin-contactar' | 'vencidas'
+type Filtro = 'todos' | 'atrasados' | 'hoy' | 'sin-contactar' | 'sin-novedad'
 type Confirmacion = { tipo: 'avanzar' | 'cancelar'; pedido: PedidoAdmin }
 
 const ERROR_CARGA = 'No pudimos cargar los pedidos. Recarga la página para intentar de nuevo.'
@@ -183,23 +176,23 @@ export function AdminPedidosPage() {
     )
   }
 
-  // el navegador no desplaza la tabla si el control enfocado ya asoma en parte; con teclado se trae entero.
-  // Solo teclado: mover la tabla al hacer clic dejaria el puntero fuera del boton
-  function traerALaVista(e: FocusEvent<HTMLDivElement>) {
-    if (e.target.matches(':focus-visible')) e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }
-
   const ahora = new Date()
-  const nSinContactar = pedidos.filter(estaSinContactar).length
-  const nVencidas = pedidos.filter((p) => estaVencida(p, ahora)).length
-  // los cerrados van al final, tambien los que se cierran sin recargar (sort es estable: cada grupo conserva su orden)
-  const visibles = [...pedidos].sort((a, b) => Number(estaCerrado(a)) - Number(estaCerrado(b))).filter(
-    (p) => filtro === 'todos' || (filtro === 'sin-contactar' ? estaSinContactar(p) : estaVencida(p, ahora)),
-  )
+  const cumple: Record<Filtro, (p: PedidoAdmin) => boolean> = {
+    todos: () => true,
+    atrasados: (p) => esAtrasado(p, ahora),
+    hoy: (p) => esParaHoy(p, ahora),
+    'sin-contactar': estaSinContactar,
+    'sin-novedad': (p) => estaVencida(p, ahora),
+  }
+  const visibles = pedidos.filter(cumple[filtro])
+  const cerrados = pedidos.filter(estaCerrado)
+  const cuantos = (f: Filtro) => pedidos.filter(cumple[f]).length
   const filtros: { valor: Filtro; texto: string }[] = [
     { valor: 'todos', texto: 'Todos' },
-    { valor: 'sin-contactar', texto: `Sin contactar (${nSinContactar})` },
-    { valor: 'vencidas', texto: `Vencidas (${nVencidas})` },
+    { valor: 'atrasados', texto: `Atrasados (${cuantos('atrasados')})` },
+    { valor: 'hoy', texto: `Para hoy (${cuantos('hoy')})` },
+    { valor: 'sin-contactar', texto: `Sin contactar (${cuantos('sin-contactar')})` },
+    { valor: 'sin-novedad', texto: `Sin novedad (${cuantos('sin-novedad')})` },
   ]
 
   const siguienteDeConfirmacion = confirmacion ? SIGUIENTE_ESTADO[confirmacion.pedido.estado] : undefined
@@ -250,182 +243,61 @@ export function AdminPedidosPage() {
             ))}
           </div>
 
-          {visibles.length === 0 && (
-            <p className="text-texto-secundario">Ningún pedido en este filtro.</p>
+          {filtro !== 'todos' && visibles.length === 0 && (
+            <p className="mb-4 text-texto-secundario">Ningún pedido en este filtro.</p>
           )}
 
-          <div className="overflow-x-auto" onFocus={traerALaVista}>
-            <table className="w-full text-sm" aria-label="Pedidos">
-              <thead>
-                <tr className="border-b border-borde-medio">
-                  <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Código</th>
-                  <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Cliente</th>
-                  <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Producto</th>
-                  <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Categoría</th>
-                  <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Descripción</th>
-                  <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Dimensión</th>
-                  <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Cant.</th>
-                  <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Fecha</th>
-                  <th className="text-left py-3 pr-4 font-medium text-texto-secundario">Acuerdo</th>
-                  <th className="text-left py-3 font-medium text-texto-secundario bg-superficie-base lg:sticky lg:right-0 lg:w-44 lg:min-w-44 lg:pl-3">Estado y acción</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibles.map((pedido) => {
-                  const siguiente = SIGUIENTE_ESTADO[pedido.estado]
-                  const faltan = siguiente ? faltantesParaAvanzar(pedido, siguiente) : []
-                  const ocupado = actualizando === pedido._id
-                  const cerrado = estaCerrado(pedido)
-                  const sinContactar = estaSinContactar(pedido)
-                  const idFaltan = `faltan-${pedido._id}`
-                  return (
-                    <tr
-                      key={pedido._id}
-                      className="group border-b border-borde-sutil hover:bg-superficie-hundida transition-colors align-top"
-                    >
-                      <td className="py-3 pr-4 font-mono text-xs text-texto-secundario">
-                        {codigoPedido(pedido)}
-                      </td>
-                      <td className="py-3 pr-4 text-texto-principal">
-                        <p className="max-w-[200px] [overflow-wrap:anywhere]">{pedido.contacto.nombre}</p>
-                        <a
-                          href={enlaceWhatsAppA(pedido.contacto.telefono, mensajeAlCliente(pedido))}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={`Escribir por WhatsApp a ${pedido.contacto.nombre}`}
-                          className="inline-flex min-h-boton items-center gap-1 rounded-boton text-xs text-texto-secundario underline underline-offset-4 tabular-nums outline-none focus-visible:shadow-foco"
-                        >
-                          <MessageCircle aria-hidden="true" size={14} />
-                          {pedido.contacto.telefono}
-                        </a>
-                        {pedido.origen && pedido.origen !== 'web' && (
-                          <p className="text-xs text-texto-tenue">{ETIQUETAS_ORIGEN[pedido.origen]}</p>
-                        )}
-                        {pedido.responsable && (
-                          <p className="text-xs text-texto-secundario">Lo hace {pedido.responsable}</p>
-                        )}
-                        {sinContactar && (
-                          <p
-                            className={[
-                              'text-xs mt-1',
-                              promesaVencida(pedido, ahora) ? 'text-error-texto' : 'text-texto-tenue',
-                            ].join(' ')}
-                          >
-                            Contactar antes de {fechaConHora(limiteDeContacto(new Date(pedido.fechaSolicitud)).toISOString())}
-                          </p>
-                        )}
-                      </td>
-                      <td className="py-3 pr-4 text-texto-principal">{pedido.producto?.nombre ?? '—'}</td>
-                      <td className="py-3 pr-4 text-texto-principal">{pedido.categoria?.nombre ?? '—'}</td>
-                      <td className="py-3 pr-4 text-texto-secundario max-w-[140px] truncate">{pedido.descripcion}</td>
-                      <td className="py-3 pr-4 text-texto-secundario whitespace-nowrap tabular-nums">
-                        {pedido.dimensiones ? `${pedido.dimensiones.valor.toLocaleString('es-CO')} cm` : '—'}
-                        {pedido.dimensiones?.esDimensionPersonalizada && (
-                          <span className="block text-xs text-texto-tenue">(personalizada)</span>
-                        )}
-                      </td>
-                      <td className="py-3 pr-4 text-texto-principal tabular-nums">{pedido.cantidad ?? '—'}</td>
-                      <td className="py-3 pr-4 text-texto-tenue whitespace-nowrap">
-                        {new Date(pedido.fechaSolicitud).toLocaleDateString('es-CO', {
-                          day: 'numeric',
-                          month: 'short',
-                          timeZone: 'America/Bogota',
-                        })}
-                      </td>
-                      <td className="py-3 pr-4 text-xs text-texto-secundario [&>p]:max-w-[220px] [&>p]:min-w-[140px] [&>p]:[overflow-wrap:anywhere]">
-                        <p>Deseada: {pedido.fechaDeseada ? fechaConHora(pedido.fechaDeseada) : 'sin fecha'}</p>
-                        <p>Acordada: {pedido.fechaEntrega ? fechaDeEntrega(pedido) : 'pendiente'}</p>
-                        <p>Entrega: {textoEntrega(pedido)}</p>
-                        <p className="tabular-nums">
-                          Anticipo:{' '}
-                          {pedido.pago
-                            ? `$${pedido.pago.monto.toLocaleString('es-CO')} (${ETIQUETAS_MEDIO_PAGO[pedido.pago.medio]})`
-                            : 'pendiente'}
-                        </p>
-                        {pedido.total ? (
-                          <p className="tabular-nums">
-                            Total: ${pedido.total.toLocaleString('es-CO')} · Saldo: $
-                            {(pedido.total - (pedido.pago?.monto ?? 0)).toLocaleString('es-CO')}
-                          </p>
-                        ) : null}
-                        {pedido.cuentaAbierta && <p className="font-medium">Cuenta abierta</p>}
-                      </td>
-                      {/* una sola columna fija: la tabla puede ser mas ancha que la pantalla (#116) y todo lo que se pulsa en
-                          la fila, salvo el WhatsApp de la izquierda, va aqui para que la columna fija no lo tape */}
-                      <td className="py-3 bg-superficie-base group-hover:bg-superficie-hundida lg:sticky lg:right-0 lg:w-44 lg:min-w-44 lg:pl-3">
-                        <div className="flex max-w-44 flex-col items-start gap-2">
-                          <span
-                            className={`inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-xs font-medium ${CLASES_ESTADO[pedido.estado]}`}
-                          >
-                            {ETIQUETAS_ESTADO[pedido.estado]}
-                          </span>
-                          {sinContactar && (
-                            <Button
-                              variante="secundario"
-                              tamano="sm"
-                              disabled={ocupado}
-                              onClick={() => marcarContacto(pedido)}
-                            >
-                              Ya le escribí
-                            </Button>
-                          )}
-                          {siguiente ? (
-                            <>
-                              <Button
-                                variante="secundario"
-                                tamano="sm"
-                                disabled={ocupado || faltan.length > 0}
-                                aria-describedby={faltan.length > 0 ? idFaltan : undefined}
-                                onClick={() => setConfirmacion({ tipo: 'avanzar', pedido })}
-                              >
-                                {ocupado ? 'Actualizando…' : `→ ${ETIQUETAS_ESTADO[siguiente]}`}
-                              </Button>
-                              {faltan.length > 0 && (
-                                <span id={idFaltan} className="text-xs text-texto-tenue">
-                                  Falta: {faltan.join(', ')}
-                                </span>
-                              )}
-                            </>
-                          ) : (
-                            <span className="text-xs text-texto-tenue">
-                              {pedido.estado === 'cancelado' ? 'Cancelado' : 'Completado'}
-                            </span>
-                          )}
-                          {!cerrado && (
-                            <Button variante="fantasma" tamano="sm" onClick={() => setAcuerdoDe(pedido)}>
-                              Registrar acuerdo
-                            </Button>
-                          )}
-                          {sePuedeCorregir(pedido) && (
-                            <Button variante="fantasma" tamano="sm" onClick={() => setCorrigiendo(pedido)}>
-                              Corregir anotación
-                            </Button>
-                          )}
-                          {sePuedeCancelar(pedido.estado) && (
-                            <Button
-                              variante="fantasma"
-                              tamano="sm"
-                              disabled={ocupado}
-                              onClick={() => setConfirmacion({ tipo: 'cancelar', pedido })}
-                            >
-                              Cancelar pedido
-                            </Button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+          <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-4">
+            {ETAPAS.map((etapa) => {
+              const deLaEtapa = visibles.filter((p) => etapaDe(p.estado) === etapa.id).sort(porUrgencia)
+              return (
+                <section key={etapa.id} aria-labelledby={`etapa-${etapa.id}`} className="rounded-tarjeta bg-superficie-calida p-2">
+                  <h2 id={`etapa-${etapa.id}`} className="flex justify-between px-1 pb-2 font-semibold text-texto-principal">
+                    {etapa.titulo} <span className="font-medium text-texto-secundario tabular-nums">{deLaEtapa.length}</span>
+                  </h2>
+                  <div className="flex flex-col gap-2">
+                    {deLaEtapa.map((pedido) => (
+                      <TarjetaTaller
+                        key={pedido._id}
+                        pedido={pedido}
+                        ahora={ahora}
+                        ocupado={actualizando === pedido._id}
+                        onContactar={() => marcarContacto(pedido)}
+                        onAvanzar={() => setConfirmacion({ tipo: 'avanzar', pedido })}
+                        onAcuerdo={() => setAcuerdoDe(pedido)}
+                        onCorregir={() => setCorrigiendo(pedido)}
+                        onCancelar={() => setConfirmacion({ tipo: 'cancelar', pedido })}
+                      />
+                    ))}
+                    {deLaEtapa.length === 0 && <p className="px-1 pb-1 text-sm text-texto-secundario">Nada aquí.</p>}
+                  </div>
+                </section>
+              )
+            })}
           </div>
 
-          {filtro === 'todos' && paginaCerrados !== null && (
-            <div className="mt-4 flex justify-center">
-              <Button variante="secundario" disabled={cargandoCerrados} onClick={cargarMas}>
-                {cargandoCerrados ? 'Cargando…' : paginaCerrados === 1 ? 'Cargar pedidos cerrados' : 'Cargar más pedidos cerrados'}
-              </Button>
-            </div>
+          {filtro === 'todos' && (cerrados.length > 0 || paginaCerrados !== null) && (
+            <section aria-labelledby="cerrados" className="mt-6">
+              <h2 id="cerrados" className="mb-2 font-semibold text-texto-principal">
+                Cerrados
+              </h2>
+              <ul className="divide-y divide-borde-sutil text-sm">
+                {cerrados.map((p) => (
+                  <li key={p._id} className="flex flex-wrap gap-x-4 py-2 text-texto-secundario">
+                    <span className="font-mono">{codigoPedido(p)}</span>
+                    <span className="text-texto-principal [overflow-wrap:anywhere]">{p.contacto.nombre}</span>
+                    <span className="ml-auto">{ETIQUETAS_ESTADO[p.estado]}</span>
+                  </li>
+                ))}
+              </ul>
+              {paginaCerrados !== null && (
+                <div className="mt-3 flex justify-center">
+                  <Button variante="secundario" disabled={cargandoCerrados} onClick={cargarMas}>
+                    {cargandoCerrados ? 'Cargando…' : paginaCerrados === 1 ? 'Cargar pedidos cerrados' : 'Cargar más pedidos cerrados'}
+                  </Button>
+                </div>
+              )}
+            </section>
           )}
         </>
       )}

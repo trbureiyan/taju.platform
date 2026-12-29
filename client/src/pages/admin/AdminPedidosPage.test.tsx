@@ -32,7 +32,7 @@ describe('AdminPedidosPage', () => {
     vi.mocked(api.get).mockResolvedValueOnce([antiguo(pedidoAdmin({ _id: 'abc123' }))])
     renderizar()
 
-    expect(await screen.findByText(codigoPedido({ _id: 'abc123' }))).toBeInTheDocument()
+    expect(await screen.findByRole('article', { name: /TJ-ABC123/ })).toBeInTheDocument()
   })
 
   it('la respuesta de "Ya le escribí" con forma antigua tampoco rompe la fila', async () => {
@@ -43,15 +43,33 @@ describe('AdminPedidosPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Ya le escribí' }))
 
     expect(await screen.findByText(/tj-abc123 marcado como contactado/i)).toBeInTheDocument()
-    expect(screen.getByText(codigoPedido({ _id: 'abc123' }))).toBeInTheDocument()
+    expect(screen.getByRole('article', { name: /TJ-ABC123/ })).toBeInTheDocument()
   })
 
-  it('muestra la columna Código con el mismo codigo que ve el cliente', async () => {
-    vi.mocked(api.get).mockResolvedValueOnce([pedidoAdmin({ _id: 'abc123' })])
+  it('reparte los pedidos abiertos en las cuatro etapas', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce([
+      pedidoAdmin({ _id: 'aaa111', estado: 'recibido' }),
+      pedidoAdmin({ _id: 'bbb222', estado: 'en_produccion' }),
+    ])
     renderizar()
 
-    await waitFor(() => expect(screen.getByText('Código')).toBeInTheDocument())
-    expect(screen.getByText(codigoPedido({ _id: 'abc123' }))).toBeInTheDocument()
+    const responder = await screen.findByRole('region', { name: /^Por responder/ })
+    expect(within(responder).getByRole('article', { name: /TJ-AAA111/ })).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: /^En producción/ })).getByRole('article', { name: /TJ-BBB222/ })).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: /^Por empezar/ })).getByText('Nada aquí.')).toBeInTheDocument()
+  })
+
+  it('el filtro "Atrasados" deja solo lo que pasó su entrega, y la tarjeta lo dice', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce([
+      pedidoAdmin({ _id: 'aaa111', estado: 'en_produccion', fechaEntrega: '2020-01-01T15:00:00.000Z' }),
+      pedidoAdmin({ _id: 'bbb222', estado: 'en_produccion', fechaEntrega: '2099-01-01T15:00:00.000Z' }),
+    ])
+    renderizar()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Atrasados (1)' }))
+
+    expect(screen.getByRole('article', { name: /TJ-AAA111/ })).toHaveTextContent(/atrasado:/i)
+    expect(screen.queryByRole('article', { name: /TJ-BBB222/ })).not.toBeInTheDocument()
   })
 
   it('el celular del cliente es un enlace a su WhatsApp con la solicitud nombrada por su codigo', async () => {
@@ -77,17 +95,17 @@ describe('AdminPedidosPage', () => {
     expect(screen.queryByRole('button', { name: 'Ya le escribí' })).not.toBeInTheDocument()
   })
 
-  // [Review Focus] el boton se deshabilita y el motivo queda a la vista, no se descubre al fallar
-  it('confirmar sin acuerdo completo queda deshabilitado y dice que falta', async () => {
-    vi.mocked(api.get).mockResolvedValueOnce([pedidoAdmin({ _id: 'abc123', estado: 'en_revision' })])
+  // [Review Focus] lo que falta se ofrece como la accion de la tarjeta, no se descubre al fallar
+  it('sin acuerdo completo la accion es registrar lo que falta, y abre el acuerdo', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce([
+      pedidoAdmin({ _id: 'abc123', estado: 'en_revision', contactadoEn: '2026-09-28T15:00:00.000Z' }),
+    ])
     renderizar()
 
-    const avanzar = await screen.findByRole('button', { name: '→ Confirmado' })
-    expect(avanzar).toBeDisabled()
-    expect(
-      screen.getByText('Falta: marcar que ya hablaste con el cliente, la fecha de entrega acordada'),
-    ).toBeInTheDocument()
-    expect(avanzar).toHaveAccessibleDescription(/falta: marcar que ya hablaste/i)
+    await userEvent.click(await screen.findByRole('button', { name: 'Poner fecha' }))
+
+    expect(screen.getByRole('dialog', { name: 'Acuerdo de TJ-ABC123' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirmar pedido' })).not.toBeInTheDocument()
   })
 
   it('con el acuerdo completo, avanzar pide confirmacion en un dialogo y luego lo ejecuta', async () => {
@@ -101,7 +119,7 @@ describe('AdminPedidosPage', () => {
     vi.mocked(api.patch).mockResolvedValueOnce({ ...listo, estado: 'confirmado' })
     renderizar()
 
-    await userEvent.click(await screen.findByRole('button', { name: '→ Confirmado' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirmar pedido' }))
     const dialogo = screen.getByRole('dialog', { name: 'Pasar TJ-ABC123 a "Confirmado"' })
     expect(api.patch).not.toHaveBeenCalled()
     await userEvent.click(within(dialogo).getByRole('button', { name: 'Pasar a "Confirmado"' }))
@@ -149,7 +167,7 @@ describe('AdminPedidosPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Ya le escribí' }))
 
     expect((await screen.findAllByText(/ya no tiene permiso/)).length).toBeGreaterThan(0)
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.queryByRole('article')).not.toBeInTheDocument()
   })
 
   it('un rechazo del server se explica en un aviso y la fila no cambia', async () => {
@@ -241,36 +259,6 @@ describe('AdminPedidosPage', () => {
     await waitFor(() => expect(screen.getAllByText('Cuenta abierta')).toHaveLength(2))
   })
 
-  describe('columna fija de estado y acción', () => {
-    // la columna va fija sobre el resto de la tabla: un control fuera de ella puede quedar tapado al recibir el foco
-    it('reune el estado y todas las acciones de la fila, incluido el acuerdo', async () => {
-      vi.mocked(api.get).mockResolvedValueOnce([pedidoAdmin({ _id: 'abc123', estado: 'recibido' })])
-      renderizar()
-
-      const celda = (await screen.findByRole('button', { name: 'Registrar acuerdo' })).closest('td')!
-      expect(screen.getByRole('columnheader', { name: 'Estado y acción' })).toBeInTheDocument()
-      expect(celda).toHaveTextContent('Recibido')
-      for (const nombre of ['Ya le escribí', '→ En revisión', 'Cancelar pedido']) {
-        expect(within(celda).getByRole('button', { name: nombre })).toBeInTheDocument()
-      }
-    })
-
-    it('al llegar con el teclado, el control se trae entero a la vista', async () => {
-      const traer = vi.spyOn(Element.prototype, 'scrollIntoView')
-      vi.mocked(api.get).mockResolvedValueOnce([pedidoAdmin({ _id: 'abc123' })])
-      renderizar()
-
-      const enlace = await screen.findByRole('link', { name: 'Escribir por WhatsApp a Laura' })
-      screen.getByRole('button', { name: /^Vencidas/ }).focus()
-      await userEvent.tab()
-
-      expect(enlace).toHaveFocus()
-      expect(traer).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' })
-      expect(traer.mock.contexts[0]).toBe(enlace)
-      traer.mockRestore()
-    })
-  })
-
   describe('activos y cerrados', () => {
     function servidor(activos: unknown[], cerrados: unknown[][]) {
       vi.mocked(api.get).mockImplementation(async (ruta: string) => {
@@ -290,7 +278,7 @@ describe('AdminPedidosPage', () => {
 
       await userEvent.click(await screen.findByRole('button', { name: 'Cargar más pedidos cerrados' }))
 
-      await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(1 + 1 + 51))
+      await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(51))
       expect(screen.queryByRole('button', { name: 'Cargar más pedidos cerrados' })).not.toBeInTheDocument()
       expect(api.get).toHaveBeenCalledWith('/pedidos?grupo=cerrados&limite=50&pagina=2')
     })
@@ -304,23 +292,24 @@ describe('AdminPedidosPage', () => {
       })
       renderizar()
 
-      expect(await screen.findByText(codigoPedido({ _id: 'activo' }))).toBeInTheDocument()
+      expect(await screen.findByRole('article', { name: /ACTIVO/ })).toBeInTheDocument()
       fallar = false
       await userEvent.click(screen.getByRole('button', { name: 'Cargar pedidos cerrados' }))
 
       expect(await screen.findByText(codigoPedido({ _id: 'c0' }))).toBeInTheDocument()
     })
 
-    it('un pedido que se cierra pasa debajo de los activos', async () => {
-      const antes = [pedidoAdmin({ _id: 'aaaaaa', estado: 'recibido' }), pedidoAdmin({ _id: 'bbbbbb', estado: 'recibido' })]
-      servidor(antes, [[]])
+    it('un pedido que se cierra sale del tablero y pasa a los cerrados', async () => {
+      servidor([pedidoAdmin({ _id: 'aaaaaa', estado: 'recibido' })], [[]])
       vi.mocked(api.patch).mockResolvedValueOnce(pedidoAdmin({ _id: 'aaaaaa', estado: 'cancelado' }))
       renderizar()
 
-      await userEvent.click((await screen.findAllByRole('button', { name: 'Cancelar pedido' }))[0])
+      await userEvent.click(await screen.findByRole('button', { name: 'Cancelar pedido' }))
       await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar pedido' }))
 
-      await waitFor(() => expect(screen.getAllByRole('row')[2]).toHaveTextContent(codigoPedido({ _id: 'aaaaaa' })))
+      const cerrados = await screen.findByRole('region', { name: 'Cerrados' })
+      expect(cerrados).toHaveTextContent(codigoPedido({ _id: 'aaaaaa' }))
+      expect(screen.queryByRole('article')).not.toBeInTheDocument()
     })
 
     it('sin mas paginas no ofrece cargar, y el contador sale de todos los activos', async () => {
