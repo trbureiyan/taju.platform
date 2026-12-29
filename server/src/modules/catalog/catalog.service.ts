@@ -143,6 +143,9 @@ type PrecioParcial = {
 }
 
 // hay documentos antiguos con el precio a medias: lo que falta se lee como vacio en los dos lados
+const MENSAJE_FOTO_CAMBIADA =
+  'La foto principal cambió mientras elegías el color. Revisa la lámina con la foto actual y vuelve a elegir.'
+
 const comparable = (precio?: PrecioParcial | null) =>
   JSON.stringify([precio?.unitario ?? null, (precio?.escalas ?? []).map((e) => [e.cantidadMinima ?? null, e.precioUnitario ?? null])])
 
@@ -191,10 +194,13 @@ export async function actualizarProducto(
     descripcionTecnica: string
     especificacionesTecnicas: Record<string, string>
     precio: { unitario?: number | null; escalas?: { cantidadMinima: number; precioUnitario: number }[] }
+    colorLamina: string | null
     activo: boolean
   }>,
-  precioAnterior?: PrecioParcial,
+  // lo que la persona tenia delante al editar: si ya no es lo guardado, no se escribe nada
+  visto: { precioAnterior?: PrecioParcial; fotoPrincipal?: string | null } = {},
 ) {
+  const { precioAnterior, fotoPrincipal = null } = visto
   if (datos.precio) {
     const productoActual = await Producto.findOne({ _id: { $eq: id } }).populate('categoria', 'familia').lean()
     if (!productoActual || !productoActual.categoria) throw new AppError(404, 'Producto no encontrado')
@@ -202,25 +208,39 @@ export async function actualizarProducto(
   }
   // set + save y no findByIdAndUpdate: corre los validadores del modelo sobre lo que cambia
   const producto = await Producto.findOne({ _id: { $eq: id } })
-  if (producto && datos.precio && precioAnterior) {
+  if (!producto) throw new AppError(404, 'Producto no encontrado')
+  // condiciones que viajan en el filtro de la escritura: comprobar antes y escribir despues dejaba un hueco
+  const exigido: Record<string, unknown> = {}
+  if (datos.precio && precioAnterior) {
     // tal como esta guardado: el guardado exige que siga igual, o dos ediciones a la vez se pisaban
     const guardado = await Producto.findOne({ _id: { $eq: id } }, 'precio').lean()
     if (comparable(guardado?.precio) !== comparable(precioAnterior)) throw new AppError(409, MENSAJE_PRECIO_CAMBIADO)
-    producto.$where = { precio: guardado?.precio ?? null }
+    exigido.precio = guardado?.precio ?? null
   }
+  // el color elegido es de una foto concreta. La comprobacion previa hace falta aparte del filtro: si el
+  // color no cambia respecto al guardado, save no escribe nada y el filtro no llega a mirarse
+  const fotoCambiada = (actual?: string) => datos.colorLamina !== undefined && (actual ?? null) !== fotoPrincipal
+  if (fotoCambiada(producto.imagenes[0])) throw new AppError(409, MENSAJE_FOTO_CAMBIADA)
+  if (datos.colorLamina !== undefined) {
+    exigido['imagenes.0'] = fotoPrincipal === null ? { $exists: false } : { $eq: fotoPrincipal }
+  }
+  if (Object.keys(exigido).length > 0) producto.$where = exigido
   try {
-    await producto?.set(datos).save({ validateModifiedOnly: true })
+    await producto.set(datos).save({ validateModifiedOnly: true })
   } catch (err) {
-    if (err instanceof mongoose.Error.DocumentNotFoundError) throw new AppError(409, MENSAJE_PRECIO_CAMBIADO)
-    throw err
+    if (!(err instanceof mongoose.Error.DocumentNotFoundError)) throw err
+    const actual = await Producto.findOne({ _id: { $eq: id } }, 'imagenes').lean()
+    throw new AppError(409, fotoCambiada(actual?.imagenes?.[0]) ? MENSAJE_FOTO_CAMBIADA : MENSAJE_PRECIO_CAMBIADO)
   }
-  if (!producto) throw new AppError(404, 'Producto no encontrado')
   return producto
 }
 
 // la galeria del detalle muestra miniaturas en una fila: seis caben en un celular
 export const MAX_FOTOS_PRODUCTO = 6
 export const MENSAJE_MAX_FOTOS = `Cada producto admite hasta ${MAX_FOTOS_PRODUCTO} fotos. Quita una para agregar otra.`
+
+// el color elegido es de la foto principal: si la principal cambia, se vuelve al automatico
+const colorDeLamina = (cambiaLaPrincipal: object) => ({ $cond: [cambiaLaPrincipal, null, { $ifNull: ['$colorLamina', null] }] })
 
 /**
  * Sube una foto de catálogo y la agrega al final de las fotos del producto.
@@ -237,8 +257,16 @@ export async function agregarFoto(id: string, buffer: Buffer) {
   try {
     producto = await Producto.findOneAndUpdate(
       { _id: { $eq: id }, [`imagenes.${MAX_FOTOS_PRODUCTO - 1}`]: { $exists: false } },
-      { $push: { imagenes: url } },
-      { returnDocument: 'after' },
+      // la primera foto pasa a ser la principal: el color de la lamina vuelve al automatico
+      [
+        {
+          $set: {
+            imagenes: { $concatArrays: [{ $ifNull: ['$imagenes', []] }, [{ $literal: url }]] },
+            colorLamina: colorDeLamina({ $eq: [{ $size: { $ifNull: ['$imagenes', []] } }, 0] }),
+          },
+        },
+      ],
+      { returnDocument: 'after', updatePipeline: true },
     )
   } finally {
     // nada apunta a esta foto si no quedo guardada
@@ -260,22 +288,20 @@ export async function agregarFoto(id: string, buffer: Buffer) {
 export async function cambiarFoto(id: string, accion: 'quitar' | 'principal', url: string) {
   const filtro = { _id: { $eq: id }, imagenes: { $eq: url } }
   // $literal: en un pipeline, un texto que empiece por $ se leeria como el nombre de un campo
-  const producto =
-    accion === 'quitar'
-      ? await Producto.findOneAndUpdate(filtro, { $pull: { imagenes: url } }, { returnDocument: 'after' })
-      : await Producto.findOneAndUpdate(
-          filtro,
-          [
-            {
-              $set: {
-                imagenes: {
-                  $concatArrays: [[{ $literal: url }], { $filter: { input: '$imagenes', cond: { $ne: ['$$this', { $literal: url }] } } }],
-                },
-              },
-            },
-          ],
-          { returnDocument: 'after', updatePipeline: true },
-        )
+  const esPrincipal = { $eq: [{ $arrayElemAt: ['$imagenes', 0] }, { $literal: url }] }
+  const otras = { $filter: { input: '$imagenes', cond: { $ne: ['$$this', { $literal: url }] } } }
+  const producto = await Producto.findOneAndUpdate(
+    filtro,
+    [
+      {
+        $set:
+          accion === 'quitar'
+            ? { imagenes: otras, colorLamina: colorDeLamina(esPrincipal) }
+            : { imagenes: { $concatArrays: [[{ $literal: url }], otras] }, colorLamina: colorDeLamina({ $not: [esPrincipal] }) },
+      },
+    ],
+    { returnDocument: 'after', updatePipeline: true },
+  )
   if (producto) return producto
   if (await Producto.exists({ _id: { $eq: id } })) {
     throw new AppError(409, 'Las fotos cambiaron desde que abriste este producto. Ya ves las actuales: revisa y vuelve a intentarlo.')

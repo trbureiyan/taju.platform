@@ -5,6 +5,7 @@ import { ETIQUETAS_FAMILIA } from '../../types'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { FormProducto } from '../../components/admin/FormProducto'
+import { ProductoAbierto } from '../../components/admin/ProductoAbierto'
 import { formatearPrecio } from '../../lib/precio'
 
 const FAMILIAS: Familia[] = ['toppers', 'superficies', 'senaletica', 'papeleria']
@@ -220,27 +221,49 @@ export function AdminCatalogoPage() {
           {productos.map((p) =>
             edicion.abierta === p._id ? (
               <li key={p._id}>
-                <FormProducto
-                  categorias={categorias}
+                <ProductoAbierto
                   producto={p}
-                  onGuardado={(guardado) => {
-                    setProductos((prev) => prev.map((x) => (x._id === guardado._id ? guardado : x)))
-                    cerrarEdicion(p._id)
+                  onColor={(colorLamina, foto) =>
+                    // si mientras respondia cambio la principal, ese color ya no es de la foto que se ve
+                    setProductos((prev) =>
+                      prev.map((x) => (x._id === p._id && x.imagenes[0] === foto ? { ...x, colorLamina } : x)),
+                    )
+                  }
+                  onRecargarFotos={async () => {
+                    const { imagenes, colorLamina } = await api.get<Producto>(`/productos/${p._id}`)
+                    setProductos((prev) => prev.map((x) => (x._id === p._id ? { ...x, imagenes, colorLamina } : x)))
                   }}
-                  onCancelar={() => cerrarEdicion(p._id)}
-                  onConflicto={() =>
-                    // solo se refresca ese producto, y solo si nada lo cambio mientras llegaba la respuesta
-                    void api
-                      .get<Producto[]>('/productos')
-                      .then((frescos) =>
-                        setProductos((prev) => prev.map((x) => (x === p ? (frescos.find((f) => f._id === x._id) ?? x) : x))),
+                  onCerrar={() => cerrarEdicion(p._id)}
+                >
+                  <FormProducto
+                    categorias={categorias}
+                    producto={p}
+                    onGuardado={(guardado) => {
+                      setProductos((prev) => prev.map((x) => (x._id === guardado._id ? guardado : x)))
+                      cerrarEdicion(p._id)
+                    }}
+                    onCancelar={() => cerrarEdicion(p._id)}
+                    onConflicto={() =>
+                      // solo se refresca ese producto, y solo si nada lo cambio mientras llegaba la respuesta
+                      void api
+                        .get<Producto[]>('/productos')
+                        .then((frescos) =>
+                          setProductos((prev) => prev.map((x) => (x === p ? (frescos.find((f) => f._id === x._id) ?? x) : x))),
+                        )
+                        .catch(() => undefined)
+                    }
+                    onFotos={(imagenes) =>
+                      // el color elegido era de la foto principal: si cambia, el servidor lo devuelve al automatico
+                      setProductos((prev) =>
+                        prev.map((x) =>
+                          x._id === p._id
+                            ? { ...x, imagenes, colorLamina: imagenes[0] === x.imagenes[0] ? x.colorLamina : null }
+                            : x,
+                        ),
                       )
-                      .catch(() => undefined)
-                  }
-                  onFotos={(imagenes) =>
-                    setProductos((prev) => prev.map((x) => (x._id === p._id ? { ...x, imagenes } : x)))
-                  }
-                />
+                    }
+                  />
+                </ProductoAbierto>
               </li>
             ) : (
             <li

@@ -149,9 +149,13 @@ const actualizarProductoSchema = z
           .optional(),
       })
       .optional(),
+    colorLamina: z.string().regex(/^#[0-9a-f]{6}$/i, MENSAJES_VALIDACION.colorInvalido).nullable().optional(),
+    // la foto principal sobre la que se eligio el color (null = sin fotos): si ya es otra, el color no se guarda
+    fotoPrincipal: z.string().nullable().optional(),
     activo: z.boolean().optional(),
   })
   .strict()
+  .refine((d) => d.colorLamina === undefined || d.fotoPrincipal !== undefined, MENSAJES_VALIDACION.colorSinFoto)
 
 /**
  * Obtiene la lista de productos. Permite filtrar por familia o por categoría en query params.
@@ -206,8 +210,8 @@ export const actualizarProducto = asyncHandler(async (req: Request, res: Respons
     res.status(400).json({ error: mensajeDeValidacion(parsed.error), detalle: z.flattenError(parsed.error) })
     return
   }
-  const { precioAnterior, ...cambios } = parsed.data
-  const producto = await catalogService.actualizarProducto(req.params.id as string, cambios, precioAnterior)
+  const { precioAnterior, fotoPrincipal, ...cambios } = parsed.data
+  const producto = await catalogService.actualizarProducto(req.params.id as string, cambios, { precioAnterior, fotoPrincipal })
   res.json(producto)
 })
 
