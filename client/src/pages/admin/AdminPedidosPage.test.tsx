@@ -160,14 +160,18 @@ describe('AdminPedidosPage', () => {
   })
 
   it('sin permiso lo dice y quita los datos de la pantalla', async () => {
-    vi.mocked(api.get).mockResolvedValueOnce([pedidoAdmin({ _id: 'abc123', estado: 'recibido' })])
+    vi.mocked(api.get)
+      .mockResolvedValueOnce([pedidoAdmin({ _id: 'abc123', estado: 'recibido' })])
+      .mockResolvedValueOnce([pedidoAdmin({ _id: 'def456', estado: 'entregado' })])
     vi.mocked(api.post).mockRejectedValueOnce(new ErrorApi('Acceso denegado', 403))
     renderizar()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Ya le escribí' }))
+    expect(await screen.findByRole('region', { name: 'Cerrados' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Ya le escribí' }))
 
     expect((await screen.findAllByText(/ya no tiene permiso/)).length).toBeGreaterThan(0)
     expect(screen.queryByRole('article')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Cerrados' })).not.toBeInTheDocument()
   })
 
   it('un rechazo del server se explica en un aviso y la fila no cambia', async () => {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ErrorApi } from '../../lib/api'
 import { POR_PAGINA_CERRADOS, cargarActivos, cargarCerrados, sinRepetidos } from '../../lib/listadoPedidos'
-import type { PedidoAdmin } from '../../types'
+import type { EstadoPedido, PedidoAdmin } from '../../types'
 import { ETIQUETAS_ESTADO } from '../../types'
 import { Button } from '../../components/ui/Button'
 import { Dialog } from '../../components/ui/Dialog'
@@ -49,6 +49,21 @@ export function AdminPedidosPage() {
   const ahora = useAhora()
   // tras un 403, lo que llegue de una carga anterior no vuelve a pintar datos
   const sinPermiso = useRef(false)
+  // el pedido que acaba de cambiar: su tarjeta se vuelve a montar en otra columna y el foco se perderia
+  const reubicado = useRef<{ id: string; estado: EstadoPedido } | null>(null)
+
+  useEffect(() => {
+    const movido = reubicado.current
+    if (!movido) return
+    reubicado.current = null
+    // solo si el foco quedo suelto: quien ya se fue a otra cosa no se mueve
+    if (document.activeElement !== document.body) return
+    const etapa = etapaDe(movido.estado)
+    const destino =
+      document.querySelector<HTMLElement>(`[data-pedido="${movido.id}"]`) ??
+      document.getElementById(etapa ? `etapa-${etapa}` : 'cerrados')
+    destino?.focus()
+  }, [pedidos])
 
   useEffect(() => {
     // si fallan los cerrados, los activos se muestran igual y los cerrados quedan para pedirlos con el boton
@@ -137,7 +152,9 @@ export function AdminPedidosPage() {
     }
     setActualizando(id)
     try {
-      reemplazarFila(await accion())
+      const actualizado = await accion()
+      reubicado.current = { id: actualizado._id, estado: actualizado.estado }
+      reemplazarFila(actualizado)
       avisar(exito)
     } catch (err) {
       avisar(mensajeDeError(err, ERROR_ACCION), { tono: 'error' })
@@ -254,7 +271,7 @@ export function AdminPedidosPage() {
               const deLaEtapa = visibles.filter((p) => etapaDe(p.estado) === etapa.id).sort(porUrgencia)
               return (
                 <section key={etapa.id} aria-labelledby={`etapa-${etapa.id}`} className="rounded-tarjeta bg-superficie-calida p-2">
-                  <h2 id={`etapa-${etapa.id}`} className="flex justify-between px-1 pb-2 font-semibold text-texto-principal">
+                  <h2 id={`etapa-${etapa.id}`} tabIndex={-1} className="rounded-boton outline-none focus-visible:shadow-foco flex justify-between px-1 pb-2 font-semibold text-texto-principal">
                     {etapa.titulo} <span className="font-medium text-texto-secundario tabular-nums">{deLaEtapa.length}</span>
                   </h2>
                   <div className="flex flex-col gap-2">
@@ -280,7 +297,7 @@ export function AdminPedidosPage() {
 
           {filtro === 'todos' && (cerrados.length > 0 || paginaCerrados !== null) && (
             <section aria-labelledby="cerrados" className="mt-6">
-              <h2 id="cerrados" className="mb-2 font-semibold text-texto-principal">
+              <h2 id="cerrados" tabIndex={-1} className="rounded-boton outline-none focus-visible:shadow-foco mb-2 font-semibold text-texto-principal">
                 Cerrados
               </h2>
               <ul className="divide-y divide-borde-sutil text-sm">
