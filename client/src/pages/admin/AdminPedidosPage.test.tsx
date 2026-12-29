@@ -138,7 +138,8 @@ describe('AdminPedidosPage', () => {
     vi.mocked(api.patch).mockResolvedValueOnce(pedidoAdmin({ _id: 'abc123', estado: 'cancelado' }))
     renderizar()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar pedido' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Abrir pedido/ }))
+      await userEvent.click(screen.getByRole('button', { name: 'Cancelar pedido' }))
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar pedido' }))
 
     await waitFor(() =>
@@ -251,12 +252,14 @@ describe('AdminPedidosPage', () => {
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
     renderizar()
 
-    await userEvent.click((await screen.findAllByRole('button', { name: 'Registrar acuerdo' }))[0])
+    await userEvent.click((await screen.findAllByRole('button', { name: /^Abrir pedido/ }))[0])
+    await userEvent.click(screen.getByRole('button', { name: 'Registrar acuerdo' }))
     await userEvent.click(screen.getByRole('checkbox', { name: /cuenta abierta/i }))
     await userEvent.type(screen.getByLabelText('Precio total del pedido'), '90000')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar acuerdo' }))
 
-    await waitFor(() => expect(screen.getAllByText('Cuenta abierta')).toHaveLength(2))
+    // las dos tarjetas y el panel abierto
+    await waitFor(() => expect(screen.getAllByText('Cuenta abierta')).toHaveLength(3))
   })
 
   describe('activos y cerrados', () => {
@@ -304,7 +307,8 @@ describe('AdminPedidosPage', () => {
       vi.mocked(api.patch).mockResolvedValueOnce(pedidoAdmin({ _id: 'aaaaaa', estado: 'cancelado' }))
       renderizar()
 
-      await userEvent.click(await screen.findByRole('button', { name: 'Cancelar pedido' }))
+      await userEvent.click(await screen.findByRole('button', { name: /^Abrir pedido/ }))
+      await userEvent.click(screen.getByRole('button', { name: 'Cancelar pedido' }))
       await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar pedido' }))
 
       const cerrados = await screen.findByRole('region', { name: 'Cerrados' })

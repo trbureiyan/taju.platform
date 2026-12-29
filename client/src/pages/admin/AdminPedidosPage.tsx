@@ -10,6 +10,7 @@ import { AcuerdoDialog } from '../../components/admin/AcuerdoDialog'
 import { AnotarPedido } from '../../components/admin/AnotarPedido'
 import { TarjetaTaller } from '../../components/admin/TarjetaTaller'
 import { DetallePedido } from '../../components/admin/DetallePedido'
+import { PanelPedidos } from '../../components/admin/PanelPedidos'
 import { useAhora } from '../../hooks/useAhora'
 import { codigoPedido, normalizarPedido } from '../../lib/pedido'
 import {
@@ -30,6 +31,9 @@ const ERROR_ACCION = 'No pudimos actualizar el pedido. Prueba de nuevo.'
 
 const AVISO_EN_CURSO = 'Estamos guardando otro cambio. Espera un momento y vuelve a intentarlo.'
 
+// mas pestañas no caben en el panel: al abrir otra sale la mas antigua
+const MAXIMO_ABIERTOS = 4
+
 const estaCerrado = (p: PedidoAdmin) => p.estado === 'entregado' || p.estado === 'cancelado'
 
 export function AdminPedidosPage() {
@@ -42,6 +46,8 @@ export function AdminPedidosPage() {
   const [corrigiendo, setCorrigiendo] = useState<PedidoAdmin | null>(null)
   const [confirmacion, setConfirmacion] = useState<Confirmacion | null>(null)
   const [filtro, setFiltro] = useState<Filtro>('todos')
+  const [abiertos, setAbiertos] = useState<string[]>([])
+  const [activoId, setActivoId] = useState<string | null>(null)
   // pagina de cerrados que toca pedir; null cuando ya no quedan
   const [paginaCerrados, setPaginaCerrados] = useState<number | null>(null)
   const [cargandoCerrados, setCargandoCerrados] = useState(false)
@@ -101,6 +107,7 @@ export function AdminPedidosPage() {
       setConfirmacion(null)
       setCorrigiendo(null)
       setPedidos([])
+      setAbiertos([])
       setPaginaCerrados(null)
       setError(SIN_PERMISO)
     }
@@ -179,6 +186,21 @@ export function AdminPedidosPage() {
     )
   }
 
+  function abrir(id: string) {
+    setAbiertos((ids) => (ids.includes(id) ? ids : [...ids, id].slice(-MAXIMO_ABIERTOS)))
+    setActivoId(id)
+  }
+
+  function cerrar(id: string) {
+    const quedan = abiertos.filter((a) => a !== id)
+    setAbiertos(quedan)
+    if (id === activoId) setActivoId(quedan[quedan.length - 1] ?? null)
+  }
+
+  // las pestañas guardan ids: el panel siempre pinta la fila vigente, tambien despues de avanzar o refrescar
+  const enPanel = abiertos.flatMap((id) => pedidos.find((p) => p._id === id) ?? [])
+  const activo = enPanel.find((p) => p._id === activoId) ?? enPanel[enPanel.length - 1]
+
   const cumple: Record<Filtro, (p: PedidoAdmin) => boolean> = {
     todos: () => true,
     atrasados: (p) => esAtrasado(p, ahora),
@@ -204,7 +226,8 @@ export function AdminPedidosPage() {
       : false
 
   return (
-    <section>
+    <section className="xl:flex xl:items-start xl:gap-3">
+      <div className="min-w-0 flex-1">
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
         <h1 className="mr-auto text-h2 font-semibold text-texto-principal">Gestión de pedidos</h1>
 
@@ -266,11 +289,11 @@ export function AdminPedidosPage() {
                         pedido={pedido}
                         ahora={ahora}
                         ocupado={actualizando === pedido._id}
+                        abierto={activo?._id === pedido._id}
+                        onAbrir={() => abrir(pedido._id)}
                         onContactar={() => marcarContacto(pedido)}
                         onAvanzar={() => setConfirmacion({ tipo: 'avanzar', pedido })}
                         onAcuerdo={() => setAcuerdoDe(pedido)}
-                        onCorregir={() => setCorrigiendo(pedido)}
-                        onCancelar={() => setConfirmacion({ tipo: 'cancelar', pedido })}
                       />
                     ))}
                     {deLaEtapa.length === 0 && <p className="px-1 pb-1 text-sm text-texto-secundario">Nada aquí.</p>}
@@ -311,6 +334,23 @@ export function AdminPedidosPage() {
             </section>
           )}
         </>
+      )}
+      </div>
+
+      {activo && (
+        <PanelPedidos
+          abiertos={enPanel}
+          activo={activo}
+          ahora={ahora}
+          ocupado={actualizando === activo._id}
+          onElegir={setActivoId}
+          onCerrar={cerrar}
+          onContactar={() => marcarContacto(activo)}
+          onAvanzar={() => setConfirmacion({ tipo: 'avanzar', pedido: activo })}
+          onAcuerdo={() => setAcuerdoDe(activo)}
+          onCorregir={() => setCorrigiendo(activo)}
+          onCancelar={() => setConfirmacion({ tipo: 'cancelar', pedido: activo })}
+        />
       )}
 
       <AcuerdoDialog pedido={acuerdoDe} onCerrar={() => setAcuerdoDe(null)} onGuardado={reemplazarFila} />

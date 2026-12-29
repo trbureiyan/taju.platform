@@ -1,0 +1,121 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { AdminPedidosPage } from './AdminPedidosPage'
+import { SnackbarProvider } from '../../components/ui/Snackbar'
+import { api, ErrorApi } from '../../lib/api'
+import { pedidoAdmin } from '../../test/pedidos'
+import type { PedidoAdmin } from '../../types'
+
+vi.mock('../../lib/api', async (original) => {
+  const real = await original<typeof import('../../lib/api')>()
+  return { ...real, api: { get: vi.fn(), patch: vi.fn(), post: vi.fn() } }
+})
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.mocked(api.get).mockResolvedValue([])
+})
+
+function cargar(activos: PedidoAdmin[]) {
+  vi.mocked(api.get).mockResolvedValueOnce(activos)
+  return render(
+    <SnackbarProvider>
+      <AdminPedidosPage />
+    </SnackbarProvider>,
+  )
+}
+
+const de = (_id: string, nombre: string, extra: Partial<PedidoAdmin> = {}): PedidoAdmin => ({
+  ...pedidoAdmin({ _id, contacto: { nombre, telefono: '3000000000' } }),
+  ...extra,
+})
+const abrir = async (nombre: string) =>
+  userEvent.click(await screen.findByRole('button', { name: new RegExp(`^Abrir pedido .* de ${nombre}`) }))
+const panel = () => screen.getByRole('complementary', { name: 'Pedidos abiertos' })
+const pestanas = () => within(within(panel()).getByRole('group', { name: 'Pestañas' }))
+
+describe('panel del pedido', () => {
+  it('sin nada abierto no hay panel, y la tarjeta solo ofrece abrir y su acción', async () => {
+    cargar([de('aaa111', 'Laura')])
+    const tarjeta = await screen.findByRole('article')
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+    expect(within(tarjeta).getAllByRole('button')).toHaveLength(2)
+    expect(tarjeta.querySelector('details')).toBeNull()
+  })
+
+  it('al abrir muestra saldo, total, abonado, colores y materiales, y le da el foco', async () => {
+    cargar([de('aaa111', 'Laura', { total: 90000, pago: { monto: 30000, medio: 'nequi' } as PedidoAdmin['pago'] })])
+    await abrir('Laura')
+    expect(within(panel()).getByRole('heading', { name: 'Laura' })).toHaveFocus()
+    expect(panel()).toHaveTextContent('Saldo$60.000')
+    expect(panel()).toHaveTextContent('Total $90.000')
+    expect(panel()).toHaveTextContent('Abonado $30.000 (Nequi)')
+    expect(panel()).toHaveTextContent('Colores: dorado')
+    expect(panel()).toHaveTextContent('Materiales: acrílico')
+  })
+
+  it('sin precio total lo dice, sin inventar un saldo', async () => {
+    cargar([de('aaa111', 'Laura')])
+    await abrir('Laura')
+    expect(panel()).toHaveTextContent('Sin precio total')
+    expect(panel()).not.toHaveTextContent('Saldo')
+  })
+
+  it('mantiene varios abiertos, cambia entre ellos y al cerrar pasa a otro', async () => {
+    cargar([de('aaa111', 'Laura'), de('bbb222', 'Pedro')])
+    await abrir('Laura')
+    await abrir('Pedro')
+    await abrir('Pedro')
+    expect(pestanas().getAllByRole('button', { name: /^Ver / })).toHaveLength(2)
+    expect(within(panel()).getByRole('heading', { name: 'Pedro' })).toBeInTheDocument()
+
+    await userEvent.click(pestanas().getByRole('button', { name: /^Ver .* de Laura/ }))
+    expect(within(panel()).getByRole('heading', { name: 'Laura' })).toBeInTheDocument()
+
+    await userEvent.click(pestanas().getByRole('button', { name: /^Cerrar .* de Laura/ }))
+    expect(within(panel()).getByRole('heading', { name: 'Pedro' })).toBeInTheDocument()
+    await userEvent.click(pestanas().getByRole('button', { name: /^Cerrar .* de Pedro/ }))
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+  })
+
+  it('guarda cuatro pestañas: la quinta saca la más antigua', async () => {
+    const nombres = ['Ana', 'Beto', 'Caro', 'Dani', 'Eli']
+    cargar(nombres.map((n, i) => de(`aaa11${i}`, n)))
+    for (const n of nombres) await abrir(n)
+    const vistas = pestanas().getAllByRole('button', { name: /^Ver / })
+    expect(vistas.map((b) => b.textContent)).toEqual(['Beto', 'Caro', 'Dani', 'Eli'])
+  })
+
+  it('desde el panel se registra el acuerdo y se cancela', async () => {
+    cargar([de('aaa111', 'Laura')])
+    vi.mocked(api.patch).mockResolvedValueOnce(de('aaa111', 'Laura', { estado: 'cancelado' }))
+    await abrir('Laura')
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Registrar acuerdo' }))
+    expect(screen.getByRole('dialog', { name: /Acuerdo de/ })).toBeInTheDocument()
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' }))
+
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Cancelar pedido' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar pedido' }))
+
+    // la pestaña se queda con el pedido ya cerrado y sin acciones
+    await waitFor(() => expect(panel()).toHaveTextContent('Cancelado'))
+    expect(within(panel()).queryByRole('button', { name: /acuerdo|cancelar pedido|ya le escribí/i })).not.toBeInTheDocument()
+  })
+
+  it('la acción siguiente también está en el panel', async () => {
+    cargar([de('aaa111', 'Laura')])
+    vi.mocked(api.post).mockResolvedValueOnce(de('aaa111', 'Laura', { contactadoEn: '2026-09-28T15:00:00.000Z' }))
+    await abrir('Laura')
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Ya le escribí' }))
+    expect(api.post).toHaveBeenCalledWith('/pedidos/aaa111/contacto', {})
+  })
+
+  it('sin permiso el panel desaparece con sus datos', async () => {
+    cargar([de('aaa111', 'Laura')])
+    vi.mocked(api.post).mockRejectedValueOnce(new ErrorApi('Acceso denegado', 403))
+    await abrir('Laura')
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Ya le escribí' }))
+    await waitFor(() => expect(screen.queryByRole('complementary')).not.toBeInTheDocument())
+  })
+})
