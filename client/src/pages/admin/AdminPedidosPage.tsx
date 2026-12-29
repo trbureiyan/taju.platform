@@ -62,6 +62,7 @@ export function AdminPedidosPage() {
   const reubicado = useRef<{ id: string; estado: EstadoPedido; enPanel: boolean } | null>(null)
   // la accion en curso salio del panel: el foco vuelve a el, no a la tarjeta que en celular queda tapada
   const desdePanel = useRef(false)
+  const tablero = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const movido = reubicado.current
@@ -216,7 +217,8 @@ export function AdminPedidosPage() {
   }
 
   function cerrar(id: string) {
-    const quedan = abiertos.filter((a) => a !== id)
+    // un refresco puede haber retirado pedidos que aun tienen id aqui: esos no cuentan como pestaña
+    const quedan = abiertos.filter((a) => a !== id && pedidos.some((p) => p._id === a))
     setAbiertos(quedan)
     // el boton que se acaba de usar desaparece: el foco no puede quedar suelto
     if (quedan.length === 0) {
@@ -240,6 +242,15 @@ export function AdminPedidosPage() {
   // las pestañas guardan ids: el panel siempre pinta la fila vigente, tambien despues de avanzar o refrescar
   const enPanel = abiertos.flatMap((id) => pedidos.find((p) => p._id === id) ?? [])
   const activo = enPanel.find((p) => p._id === activoId) ?? enPanel[enPanel.length - 1]
+
+  const tapado = Boolean(activo) && !alLado
+  // al angostar la ventana el tablero queda inerte con el foco quiza dentro: pasa al panel
+  useEffect(() => {
+    if (!tapado) return
+    const foco = document.activeElement
+    if (foco !== document.body && !tablero.current?.contains(foco)) return
+    document.querySelector<HTMLElement>('[data-titulo-panel]')?.focus()
+  }, [tapado])
 
   const cumple: Record<Filtro, (p: PedidoAdmin) => boolean> = {
     todos: () => true,
@@ -267,8 +278,8 @@ export function AdminPedidosPage() {
 
   return (
     <section className="xl:flex xl:items-start xl:gap-3">
-      {/* tapado por el panel no debe recibir foco; la correccion es un dialogo que vive aqui dentro */}
-      <div className="min-w-0 flex-1" inert={Boolean(activo) && !alLado && !corrigiendo}>
+      {/* tapado por el panel no debe recibir foco */}
+      <div ref={tablero} className="min-w-0 flex-1" inert={tapado}>
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
         <h1 className="mr-auto text-h2 font-semibold text-texto-principal">Gestión de pedidos</h1>
 

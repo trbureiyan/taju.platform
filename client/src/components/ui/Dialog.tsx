@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { m } from 'motion/react'
 import { resorte } from '../../lib/movimiento'
 
@@ -66,7 +67,8 @@ export function Dialog({ abierto, titulo, onCerrar, children, lateral = false, f
 
   if (!abierto) return null
 
-  return (
+  // en el body: un contenedor inerte o con su propio apilamiento no puede atrapar al dialogo
+  return createPortal(
     <div
       className={[
         'fixed inset-0 z-modal flex items-end justify-center',
@@ -101,6 +103,7 @@ export function Dialog({ abierto, titulo, onCerrar, children, lateral = false, f
         </h2>
         {children}
       </m.div>
-    </div>
+    </div>,
+    document.body,
   )
 }
