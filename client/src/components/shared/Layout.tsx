@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Nav } from './Nav'
+import { BarraPanel } from '../admin/BarraPanel'
+import { useAuth } from '../../contexts/AuthContext'
 import { Footer } from './Footer'
 import { BotonWhatsApp } from './BotonWhatsApp'
 import { ScrollAlInicio } from './ScrollAlInicio'
@@ -21,6 +23,8 @@ export function Layout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   // panel de Taller: legibilidad operativa sin decoracion (ver AGENTS.md) - ni CTA de WhatsApp ni pie de marca
   const esPanelTaller = pathname.startsWith('/admin')
+  // la barra es solo para quien administra: a un cliente que escribe la ruta le queda el encabezado de la tienda
+  const conBarra = useAuth().usuario?.rol === 'administrador' && esPanelTaller
   // [DECISION] Vitrina, catalogo y detalle van a sangre (bandas de color) y ponen su propio contenedor; el resto
   // conserva el de Layout. Si otra pagina necesita bandas, sumarla aqui o pasar a que cada pagina elija.
   const aSangre = pathname === '/' || pathname.startsWith('/catalogo')
@@ -34,9 +38,16 @@ export function Layout({ children }: { children: ReactNode }) {
       <ScrollAlInicio />
       {/* antes que <main>: asi la pagina que sabe mas (un producto) puede pisar el titulo generico */}
       <TituloDePagina />
-      <Nav />
+      {conBarra ? <BarraPanel /> : <Nav />}
       <main
-        className={aSangre ? 'flex-1 w-full' : 'flex-1 w-full max-w-contenedor mx-auto px-4 py-8'}
+        className={
+          // en el panel, todo el ancho; el relleno deja libre la barra (abajo en celular, a la izquierda en PC)
+          conBarra
+            ? 'flex-1 w-full px-4 pt-6 pb-24 md:pb-8 md:pl-24'
+            : aSangre
+              ? 'flex-1 w-full'
+              : 'flex-1 w-full max-w-contenedor mx-auto px-4 py-8'
+        }
       >
         {children}
       </main>

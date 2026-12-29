@@ -93,14 +93,16 @@ export function AnotarPedido({
     setClave(crypto.randomUUID())
   }
 
+  // sin caja propia: el boton queda en la fila del titulo de la pagina y el aviso baja a la suya
   return (
-    <div className="mb-4 flex flex-col items-start gap-3">
+    <div className="contents">
       <Button onClick={() => setAbierto(true)}>
         <Plus aria-hidden="true" size={18} />
         Anotar pedido
       </Button>
 
       {guardado && (
+        <div className="w-full">
         <div
           role="status"
           className="flex w-full max-w-2xl flex-wrap items-center gap-x-4 gap-y-1 rounded-tarjeta border border-borde-sutil bg-superficie-calida px-4 py-2"
@@ -124,6 +126,7 @@ export function AnotarPedido({
           <Button variante="fantasma" tamano="sm" aria-label="Cerrar aviso" onClick={() => setGuardado(null)}>
             <X aria-hidden="true" size={16} />
           </Button>
+        </div>
         </div>
       )}
 
