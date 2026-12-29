@@ -77,14 +77,16 @@ export function AdminCalendarioPage() {
 
   return (
     <section>
-      <h1 className="text-h2 font-semibold text-texto-principal mb-4">Calendario de entregas</h1>
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+        <h1 className="mr-auto text-h2 font-semibold text-texto-principal">Calendario de entregas</h1>
 
-      {error !== SIN_PERMISO && (
-        <AnotarPedido
-          onGuardado={(p) => setPedidos((prev) => [...prev.filter((x) => x._id !== p._id), p])}
-          onFallo={alFallarAnotacion}
-        />
-      )}
+        {error !== SIN_PERMISO && (
+          <AnotarPedido
+            onGuardado={(p) => setPedidos((prev) => [...prev.filter((x) => x._id !== p._id), p])}
+            onFallo={alFallarAnotacion}
+          />
+        )}
+      </div>
 
       {cargando && <p className="text-texto-secundario">Cargando pedidos…</p>}
 

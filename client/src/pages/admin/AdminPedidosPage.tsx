@@ -205,17 +205,19 @@ export function AdminPedidosPage() {
 
   return (
     <section>
-      <h1 className="text-h2 font-semibold text-texto-principal mb-4">Gestión de pedidos</h1>
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+        <h1 className="mr-auto text-h2 font-semibold text-texto-principal">Gestión de pedidos</h1>
 
-      {/* sin permiso se desmonta: borrador, aviso y sugerencias tienen nombres y celulares */}
-      {error !== SIN_PERMISO && (
-        <AnotarPedido
-          corregir={corrigiendo}
-          onTerminarCorreccion={() => setCorrigiendo(null)}
-          onGuardado={guardarAnotado}
-          onFallo={(err) => void reaccionar(err)}
-        />
-      )}
+        {/* sin permiso se desmonta: borrador, aviso y sugerencias tienen nombres y celulares */}
+        {error !== SIN_PERMISO && (
+          <AnotarPedido
+            corregir={corrigiendo}
+            onTerminarCorreccion={() => setCorrigiendo(null)}
+            onGuardado={guardarAnotado}
+            onFallo={(err) => void reaccionar(err)}
+          />
+        )}
+      </div>
 
       {cargando && <p className="text-texto-secundario">Cargando pedidos…</p>}
 
