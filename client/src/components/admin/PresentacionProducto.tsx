@@ -153,7 +153,7 @@ export function PresentacionProducto({ producto, onColor, onFotoCambiada, aviso,
         </div>
 
         {muestras.length > 0 && (
-          <ul aria-label="Muestras" className="flex flex-wrap gap-2">
+          <ul aria-label="Muestras" className="flex flex-wrap gap-1">
             {muestras.map((m) => (
               <li key={m}>
                 <button
