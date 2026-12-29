@@ -6,6 +6,7 @@ import { AppError } from '../../lib/errors.js'
 import type { EstadoPedido, MedioPago, MetodoEntrega, OrigenPedido } from '../../types/index.js'
 import { inicioDelDiaEnBogota, limiteDeFecha } from './pedidos.requisitos.js'
 import { faltantesParaAvanzar } from './pedidos.service.js'
+import { exigirAnticipoDentroDelTotal } from './pedidos.saldo.js'
 
 /** Lo que el taller anota de un pedido que llego por chat o al mostrador. */
 export interface DatosTaller {
@@ -139,6 +140,8 @@ export async function corregirAnotacion(pedidoId: string, datos: DatosTaller, ac
   if (datos.pago && (datos.pago.monto !== pedido.pago?.monto || datos.pago.medio !== pedido.pago?.medio)) {
     pedido.pago = { ...datos.pago, registradoEn: new Date() }
   }
+
+  exigirAnticipoDentroDelTotal(pedido)
 
   if (pedido.estado === 'confirmado') {
     const faltan = faltantesParaAvanzar(pedido, 'confirmado')

@@ -35,7 +35,7 @@ export function faltantesParaAvanzar(p: PedidoAdmin, destino: EstadoPedido): str
       faltan.push('una fecha de entrega que no haya pasado')
     }
   }
-  if (destino === 'en_produccion' && !p.pago) faltan.push('el anticipo')
+  if (destino === 'en_produccion' && !p.pago && !p.cuentaAbierta) faltan.push('el anticipo')
   return faltan
 }
 

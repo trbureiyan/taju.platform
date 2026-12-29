@@ -47,6 +47,7 @@ export function crearPedidosRouter({ max = 100, skip = () => process.env.NODE_EN
   router.patch('/:id/estado', limitePedidos, requireAuth, ...soloAdmin, pedidosController.actualizarEstado)
   router.post('/:id/contacto', limitePedidos, requireAuth, ...soloAdmin, pedidosController.marcarContactado)
   router.patch('/:id/acuerdo', limitePedidos, requireAuth, ...soloAdmin, pedidosController.registrarAcuerdo)
+  router.patch('/:id/cuenta-abierta', limitePedidos, requireAuth, ...soloAdmin, pedidosController.marcarCuentaAbierta)
   router.patch('/:id/cancelar', limitePedidos, requireAuth, pedidosController.cancelarMiPedido)
   router.get('/:id', limitePedidos, requireAuth, pedidosController.getPedidoById)
 

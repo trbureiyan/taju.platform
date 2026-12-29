@@ -10,6 +10,7 @@ import {
   sePuedeCancelar,
   textoEntrega,
 } from './pedidoAdmin'
+import type { PedidoAdmin } from '../types'
 import { pedidoAdmin } from '../test/pedidos'
 
 const en = (iso: string) => new Date(iso)
@@ -139,5 +140,14 @@ describe('partesBogota e isoDesdePartes', () => {
   it('son inversas en hora de Colombia', () => {
     expect(partesBogota('2026-12-12T22:00:00.000Z')).toEqual({ fecha: '2026-12-12', hora: '17:00' })
     expect(isoDesdePartes('2026-12-12', '17:00')).toBe('2026-12-12T22:00:00.000Z')
+  })
+})
+
+describe('cuenta abierta', () => {
+  const base = { pago: null, entrega: { metodo: 'recoger', detalle: '' } }
+
+  it('produce sin anticipo solo si el cliente está marcado', () => {
+    expect(faltantesParaAvanzar(base as unknown as PedidoAdmin, 'en_produccion')).toEqual(['el anticipo'])
+    expect(faltantesParaAvanzar({ ...base, cuentaAbierta: true } as unknown as PedidoAdmin, 'en_produccion')).toEqual([])
   })
 })

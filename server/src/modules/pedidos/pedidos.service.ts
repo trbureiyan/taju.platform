@@ -16,6 +16,8 @@ import {
   MENSAJE_PEDIDOS_PENDIENTES,
   PEDIDOS_PENDIENTES_MAXIMOS,
 } from './pedidos.requisitos.js'
+import { tieneCuentaAbierta } from './pedidos.cuentas.service.js'
+import { exigirAnticipoDentroDelTotal } from './pedidos.saldo.js'
 
 // lo que el taller aun no ha confirmado: cuenta para el tope por cuenta y el cliente todavia puede cancelarlo
 const ESTADOS_SIN_CONFIRMAR: readonly EstadoPedido[] = ['recibido', 'en_revision']
@@ -389,6 +391,8 @@ export async function getAllPedidos(limite = 50, pagina = 1, grupo?: GrupoPedido
 }
 
 export interface CambiosAcuerdo {
+  // null quita el precio
+  total?: number | null
   // null es valida: "todavia no sabemos cuando" es un estado legitimo, no un error
   fechaEntrega?: Date | null
   entrega?: { metodo: MetodoEntrega; detalle: string }
@@ -446,6 +450,9 @@ export async function registrarAcuerdo(pedidoId: string, cambios: CambiosAcuerdo
       throw new AppError(409, `Este pedido ya está "${pedido.estado}" y no puede quedar sin: ${faltan.join(', ')}.`)
     }
   }
+
+  if (cambios.total !== undefined) pedido.total = cambios.total
+  if (cambios.total !== undefined || cambios.pago) exigirAnticipoDentroDelTotal(pedido)
 
   await pedido.save()
   // populate('cliente', 'email').lean() para igualar el contrato de retorno de updateEstado
@@ -522,6 +529,7 @@ export async function cancelarMiPedido(pedidoId: string, clienteId: string) {
 export function faltantesParaAvanzar(
   pedido: Pick<IPedido, 'contactadoEn' | 'fechaEntrega' | 'entrega' | 'pago'>,
   destino: EstadoPedido,
+  cuentaAbierta = false,
 ): string[] {
   const faltan: string[] = []
   if (destino === 'confirmado') {
@@ -532,7 +540,7 @@ export function faltantesParaAvanzar(
       faltan.push('la dirección de entrega')
     }
   }
-  if (destino === 'en_produccion' && !pedido.pago) faltan.push('el anticipo')
+  if (destino === 'en_produccion' && !pedido.pago && !cuentaAbierta) faltan.push('el anticipo')
   return faltan
 }
 
@@ -552,7 +560,8 @@ export async function updateEstado(
     throw new AppError(409, `Este pedido cambió y ahora está "${NOMBRES_ESTADO[pedido.estado]}". Revisa la fila actualizada.`)
   }
 
-  const faltan = faltantesParaAvanzar(pedido, nuevoEstado)
+  const cuentaAbierta = nuevoEstado === 'en_produccion' && (await tieneCuentaAbierta(pedido.contacto?.telefono))
+  const faltan = faltantesParaAvanzar(pedido, nuevoEstado, cuentaAbierta)
   // solo al confirmar: un pedido ya confirmado que se vence tiene que seguir editable y avanzar
   if (nuevoEstado === 'confirmado' && pedido.fechaEntrega && pedido.fechaEntrega < new Date()) {
     faltan.push('una fecha de entrega que no haya pasado')

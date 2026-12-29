@@ -113,7 +113,15 @@ export function AdminPedidosPage() {
   }
 
   function reemplazarFila(actualizado: PedidoAdmin) {
-    setPedidos((prev) => prev.map((p) => (p._id === actualizado._id ? normalizarPedido(actualizado) : p)))
+    setPedidos((prev) =>
+      prev.map((p) => {
+        if (p._id === actualizado._id) return normalizarPedido(actualizado)
+        // la cuenta abierta es del cliente, no del pedido: sus otras filas cambian con ella
+        return p.contacto.telefono === actualizado.contacto?.telefono
+          ? { ...p, cuentaAbierta: actualizado.cuentaAbierta }
+          : p
+      }),
+    )
   }
 
   // lo anotado entra arriba (es el mas reciente); una correccion reemplaza su fila
@@ -334,6 +342,13 @@ export function AdminPedidosPage() {
                             ? `$${pedido.pago.monto.toLocaleString('es-CO')} (${ETIQUETAS_MEDIO_PAGO[pedido.pago.medio]})`
                             : 'pendiente'}
                         </p>
+                        {pedido.total ? (
+                          <p className="tabular-nums">
+                            Total: ${pedido.total.toLocaleString('es-CO')} · Saldo: $
+                            {(pedido.total - (pedido.pago?.monto ?? 0)).toLocaleString('es-CO')}
+                          </p>
+                        ) : null}
+                        {pedido.cuentaAbierta && <p className="font-medium">Cuenta abierta</p>}
                       </td>
                       {/* una sola columna fija: la tabla puede ser mas ancha que la pantalla (#116) y todo lo que se pulsa en
                           la fila, salvo el WhatsApp de la izquierda, va aqui para que la columna fija no lo tape */}

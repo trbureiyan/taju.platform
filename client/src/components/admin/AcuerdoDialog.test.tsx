@@ -197,6 +197,33 @@ describe('AcuerdoDialog', () => {
   })
 
   // el select tiene que mostrar exactamente la hora que se va a guardar, aunque no este en la lista del dia
+  describe('precio total y cuenta abierta', () => {
+    it('guarda el precio y marca al cliente, cada cosa por su ruta', async () => {
+      patchMock.mockResolvedValue(pedidoAdmin({}))
+      const pedido = pedidoAdmin({})
+      renderizar(pedido)
+
+      await userEvent.type(screen.getByLabelText('Precio total del pedido'), '90.000')
+      await userEvent.click(screen.getByRole('checkbox', { name: /cuenta abierta/i }))
+      await guardar()
+
+      await waitFor(() => expect(patchMock).toHaveBeenCalledTimes(2))
+      expect(patchMock.mock.calls[0]).toEqual([`/pedidos/${pedido._id}/cuenta-abierta`, { activa: true }])
+      expect(patchMock.mock.calls[1]).toEqual([`/pedidos/${pedido._id}/acuerdo`, { total: 90000 }])
+    })
+
+    it('no deja un anticipo mayor que el precio', async () => {
+      renderizar(pedidoAdmin({}))
+
+      await userEvent.type(screen.getByLabelText('Precio total del pedido'), '40.000')
+      await userEvent.type(screen.getByLabelText('Anticipo recibido'), '45.000')
+      await guardar()
+
+      expect(screen.getByText('El anticipo no puede ser mayor que el precio total.')).toBeInTheDocument()
+      expect(patchMock).not.toHaveBeenCalled()
+    })
+  })
+
   describe('hora fuera de la lista del dia', () => {
     const horaElegida = () =>
       (screen.getByLabelText('Hora acordada') as HTMLSelectElement).selectedOptions[0]?.textContent ?? ''

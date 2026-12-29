@@ -2,6 +2,7 @@ import type { Request, Response } from 'express'
 import { z } from 'zod'
 import * as pedidosService from './pedidos.service.js'
 import * as tallerService from './pedidos.taller.service.js'
+import { fijarCuentaAbierta, marcarCuentas } from './pedidos.cuentas.service.js'
 import { ESTADOS_PEDIDO, MEDIOS_PAGO, METODOS_ENTREGA, ORIGENES_TALLER } from '../../types/index.js'
 import { asyncHandler } from '../../lib/errors.js'
 import { soloVisible } from '../../lib/texto.js'
@@ -87,6 +88,28 @@ export const cancelarMiPedido = asyncHandler(async (req: Request, res: Response)
 
 // ─── Admin ────────────────────────────────────────────────────────────────────
 
+// todo pedido que vuelve al panel dice si su cliente paga despues: la fila se reemplaza con esta respuesta
+async function responderPedido(res: Response, pedido: object | null) {
+  if (!pedido) {
+    res.json(pedido)
+    return
+  }
+  const plano = 'toJSON' in pedido ? (pedido as { toJSON(): object }).toJSON() : pedido
+  const [marcado] = await marcarCuentas([plano as { contacto?: { telefono?: string } }])
+  res.json(marcado)
+}
+
+const cuentaAbiertaSchema = z.object({ activa: z.boolean() })
+
+export const marcarCuentaAbierta = asyncHandler(async (req: Request, res: Response) => {
+  const parsed = cuentaAbiertaSchema.safeParse(req.body)
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Datos inválidos' })
+    return
+  }
+  res.json(await fijarCuentaAbierta(req.params.id as string, parsed.data.activa, req.usuario!.sub))
+})
+
 const acuerdoSchema = z
   .object({
     // nullable: el taller puede borrar la fecha acordada si el cliente la mueve
@@ -99,11 +122,12 @@ const acuerdoSchema = z
       .object({ monto: z.number().int().positive().max(MONTO_MAXIMO), medio: z.enum(MEDIOS_PAGO) })
       .nullable()
       .optional(),
+    total: z.number().int().positive().max(MONTO_MAXIMO).nullable().optional(),
     // el anticipo que el taller vio al quitarlo
     pagoAnterior: z.object({ monto: z.number(), medio: z.enum(MEDIOS_PAGO) }).optional(),
   })
   .refine((v) => v.pago !== null || v.pagoAnterior !== undefined, { message: 'Falta el anticipo que se va a quitar' })
-  .refine((v) => v.fechaEntrega !== undefined || v.entrega !== undefined || v.pago !== undefined, {
+  .refine((v) => [v.fechaEntrega, v.entrega, v.pago, v.total].some((x) => x !== undefined), {
     message: 'No hay nada que guardar',
   })
 
@@ -113,19 +137,20 @@ export const registrarAcuerdo = asyncHandler(async (req: Request, res: Response)
     res.status(400).json({ error: 'Acuerdo inválido', detalles: z.flattenError(parsed.error) })
     return
   }
-  const { fechaEntrega, entrega, pago, pagoAnterior } = parsed.data
+  const { fechaEntrega, entrega, pago, pagoAnterior, total } = parsed.data
   const pedido = await pedidosService.registrarAcuerdo(req.params.id as string, {
     ...(fechaEntrega !== undefined && { fechaEntrega: fechaEntrega ? new Date(fechaEntrega) : null }),
     ...(entrega && { entrega }),
     ...(pago !== undefined && { pago }),
     ...(pagoAnterior && { pagoAnterior }),
+    ...(total !== undefined && { total }),
   })
-  res.json(pedido)
+  await responderPedido(res, pedido)
 })
 
 export const marcarContactado = asyncHandler(async (req: Request, res: Response) => {
   const pedido = await pedidosService.marcarContactado(req.params.id as string, req.usuario!.sub)
-  res.json(pedido)
+  await responderPedido(res, pedido)
 })
 
 /**
@@ -150,7 +175,7 @@ export const getAllPedidos = asyncHandler(async (req: Request, res: Response) =>
     pagina,
     grupo === 'activos' || grupo === 'cerrados' ? grupo : undefined,
   )
-  res.json(pedidos)
+  res.json(await marcarCuentas(pedidos))
 })
 
 const actualizarEstadoSchema = z.object({
@@ -171,7 +196,7 @@ export const actualizarEstado = asyncHandler(async (req: Request, res: Response)
     req.usuario!.sub,
     parsed.data.confirmarDimensionPersonalizada,
   )
-  res.json(pedido)
+  await responderPedido(res, pedido)
 })
 
 // ─── Pedidos que anota el taller ──────────────────────────────────────────────
@@ -199,7 +224,7 @@ export const anotarPedido = asyncHandler(async (req: Request, res: Response) => 
   }
   const { clave, ...datos } = parsed.data
   const pedido = await tallerService.anotarPedido(datos, clave, req.usuario!.sub)
-  res.status(201).json(pedido)
+  await responderPedido(res.status(201), pedido)
 })
 
 export const corregirAnotacion = asyncHandler(async (req: Request, res: Response) => {
@@ -209,7 +234,7 @@ export const corregirAnotacion = asyncHandler(async (req: Request, res: Response
     return
   }
   const pedido = await tallerService.corregirAnotacion(req.params.id as string, parsed.data, req.usuario!.sub)
-  res.json(pedido)
+  await responderPedido(res, pedido)
 })
 
 export const getContextoTaller = asyncHandler(async (_req: Request, res: Response) => {
