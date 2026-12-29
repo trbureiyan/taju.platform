@@ -25,6 +25,7 @@ describe('tablero', () => {
     expect(de('2026-12-27T21:00:00.000Z')).toEqual({ texto: 'Atrasado: ayer', tono: 'atrasado' })
     expect(de('2026-12-20T21:00:00.000Z')).toEqual({ texto: 'Atrasado: 20 de dic', tono: 'atrasado' })
     expect(de('2026-12-28T21:00:00.000Z')).toEqual({ texto: 'Hoy 4 p. m.', tono: 'hoy' })
+    expect(de('2026-12-28T21:30:00.000Z')).toEqual({ texto: 'Hoy 4:30 p. m.', tono: 'hoy' })
     expect(de('2026-12-29T21:00:00.000Z')).toEqual({ texto: 'Mañana', tono: 'normal' })
     expect(de('2027-01-02T15:00:00.000Z')).toEqual({ texto: 'sáb, 2 de ene', tono: 'normal' })
     expect(de(null, '2027-01-02T15:00:00.000Z')).toEqual({ texto: 'Pide: sáb, 2 de ene', tono: 'normal' })
