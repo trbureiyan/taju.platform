@@ -67,6 +67,26 @@ export function DetallePedido({
       {pedido.cantidad && <p>Cantidad: {pedido.cantidad}</p>}
       {pedido.colores && <p>Colores: {pedido.colores}</p>}
       {pedido.materiales && <p>Materiales: {pedido.materiales}</p>}
+      {pedido.imagenesReferencia?.length > 0 && (
+        <div>
+          <p>Fotos de referencia:</p>
+          <ul className="mt-1 flex flex-wrap gap-2">
+            {pedido.imagenesReferencia.map((foto, i) => (
+              <li key={foto.url}>
+                <a
+                  href={foto.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Foto de referencia ${i + 1}: ${foto.nombreOriginal}`}
+                  className="block rounded-boton outline-none focus-visible:shadow-foco"
+                >
+                  <img src={foto.url} alt={foto.nombreOriginal} loading="lazy" className="h-24 w-24 rounded-boton object-cover" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {pedido.responsable && <p>Lo hace {pedido.responsable}</p>}
       <p>
         Pedido el: {fechaDeEntrega({ fechaEntrega: pedido.fechaSolicitud, fechaSinHora: true })}

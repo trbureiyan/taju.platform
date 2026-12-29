@@ -143,4 +143,26 @@ describe('panel del pedido', () => {
     const vistas = pestanas().getAllByRole('button', { name: /^Ver / })
     expect(vistas.map((b) => b.textContent)).toEqual(['Ana María Ruiz0056', 'Ana María Ruiz0057'])
   })
+
+  it('muestra las fotos de referencia del cliente, cada una para abrir aparte', async () => {
+    const imagenesReferencia = [
+      { nombreOriginal: 'torta.jpg', url: 'https://res.cloudinary.com/demo/torta.jpg' },
+      { nombreOriginal: 'color.png', url: 'https://res.cloudinary.com/demo/color.png' },
+    ]
+    cargar([de('aaa111', 'Laura', { imagenesReferencia })])
+    await abrir('Laura')
+    const enlaces = within(panel()).getAllByRole('link', { name: /^Foto de referencia/ })
+    expect(enlaces.map((a) => a.getAttribute('href'))).toEqual(imagenesReferencia.map((f) => f.url))
+    expect(enlaces[0]).toHaveAttribute('target', '_blank')
+    expect(enlaces[0]).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(within(enlaces[1]).getByRole('img', { name: 'color.png' })).toHaveAttribute('src', imagenesReferencia[1].url)
+  })
+
+  it('sin fotos, o en un pedido antiguo sin ese campo, no pone el apartado', async () => {
+    const sinCampo: Partial<PedidoAdmin> = de('aaa111', 'Laura')
+    delete sinCampo.imagenesReferencia
+    cargar([sinCampo as PedidoAdmin])
+    await abrir('Laura')
+    expect(panel()).not.toHaveTextContent('Fotos de referencia')
+  })
 })
