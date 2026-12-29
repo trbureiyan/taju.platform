@@ -84,6 +84,8 @@ export interface Producto {
   especificacionesTecnicas: Record<string, string>
   imagenes: string[]
   precio: Precio
+  /** Color del marco de la lámina; sin definir o null = el predominante de la foto principal. */
+  colorLamina?: string | null
   activo: boolean
 }
 
