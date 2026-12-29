@@ -40,7 +40,8 @@ function Dinero({ pedido }: { pedido: PedidoAdmin }) {
 /**
  * Los pedidos abiertos al lado del tablero, uno a la vista y los demás en pestañas, sin tapar las columnas.
  * En pantallas angostas cubre el tablero hasta que se cierre.
- * @prop abiertos - Pedidos con pestaña, en el orden en que se abrieron.
+ * @prop abiertos - Pedidos con pestaña, en el orden en que se abrieron; en dos filas, sin desplazamiento, para que
+ * la activa nunca quede fuera de la vista.
  * @prop activo - El que se ve.
  */
 export function PanelPedidos({
@@ -83,7 +84,7 @@ export function PanelPedidos({
       <div
         role="group"
         aria-label="Pestañas"
-        className="flex gap-1 overflow-x-auto border-b border-borde-sutil p-2"
+        className="grid grid-cols-2 gap-1 border-b border-borde-sutil p-2"
       >
         {abiertos.map((p) => {
           const deQuien = `${codigoPedido(p)} de ${p.contacto.nombre}`
@@ -91,24 +92,24 @@ export function PanelPedidos({
           return (
             <div
               key={p._id}
-              className={`flex shrink-0 items-center rounded-boton ${elegido ? 'bg-superficie-hundida' : ''}`}
+              className={`flex min-w-0 items-center justify-between rounded-boton ${elegido ? 'bg-superficie-hundida' : ''}`}
             >
               <button
                 type="button"
                 aria-label={`Ver ${deQuien}`}
                 aria-pressed={elegido}
                 onClick={() => onElegir(p._id)}
-                className="flex min-h-boton cursor-pointer flex-col items-start justify-center rounded-boton py-1 pl-3 text-sm outline-none focus-visible:shadow-foco"
+                className="flex min-h-boton min-w-0 flex-1 cursor-pointer flex-col items-start justify-center rounded-boton py-1 pl-3 text-sm outline-none focus-visible:shadow-foco"
               >
                 {/* nombre y numero: dos clientes que se llaman igual, o dos pedidos de uno, no se confunden */}
-                <span className={`max-w-32 truncate ${elegido ? 'font-semibold' : ''}`}>{p.contacto.nombre}</span>
+                <span className={`w-full truncate text-left ${elegido ? 'font-semibold' : ''}`}>{p.contacto.nombre}</span>
                 <span className="font-mono text-xs text-texto-secundario">{codigoPedido(p).replace('TJ-', '')}</span>
               </button>
               <button
                 type="button"
                 aria-label={`Cerrar ${deQuien}`}
                 onClick={() => onCerrar(p._id)}
-                className="flex min-h-boton w-9 cursor-pointer items-center justify-center rounded-boton text-texto-secundario outline-none focus-visible:shadow-foco"
+                className="flex min-h-boton w-8 shrink-0 cursor-pointer items-center justify-center rounded-boton text-texto-secundario outline-none focus-visible:shadow-foco"
               >
                 <X aria-hidden="true" size={16} />
               </button>
