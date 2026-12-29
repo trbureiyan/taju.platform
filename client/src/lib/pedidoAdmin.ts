@@ -22,16 +22,16 @@ export function sePuedeCancelar(estado: EstadoPedido): boolean {
 }
 
 /**
- * Espejo de faltantesParaAvanzar del server (pedidos.service.ts), con los mismos textos: asi el boton se
- * deshabilita con el motivo a la vista en lugar de descubrirlo al fallar. El server es quien lo hace cumplir.
+ * Espejo de faltantesParaAvanzar del server (pedidos.service.ts): con lo que falta, la tarjeta ofrece completarlo
+ * en lugar de avanzar. Es solo una guia; el server es quien lo hace cumplir.
  */
-export function faltantesParaAvanzar(p: PedidoAdmin, destino: EstadoPedido): string[] {
+export function faltantesParaAvanzar(p: PedidoAdmin, destino: EstadoPedido, ahora = new Date()): string[] {
   const faltan: string[] = []
   if (destino === 'confirmado') {
     if (!p.contactadoEn) faltan.push('marcar que ya hablaste con el cliente')
     if (!p.fechaEntrega) faltan.push('la fecha de entrega acordada')
     if (p.entrega.metodo === 'domicilio' && !soloVisible(p.entrega.detalle)) faltan.push('la dirección de entrega')
-    if (p.estado === 'en_revision' && p.fechaEntrega && new Date(p.fechaEntrega) < new Date()) {
+    if (p.estado === 'en_revision' && p.fechaEntrega && new Date(p.fechaEntrega) < ahora) {
       faltan.push('una fecha de entrega que no haya pasado')
     }
   }
