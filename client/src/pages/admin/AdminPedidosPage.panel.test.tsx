@@ -5,6 +5,7 @@ import { AdminPedidosPage } from './AdminPedidosPage'
 import { SnackbarProvider } from '../../components/ui/Snackbar'
 import { api, ErrorApi } from '../../lib/api'
 import { pedidoAdmin } from '../../test/pedidos'
+import { simularMedios } from '../../test/setup'
 import type { PedidoAdmin } from '../../types'
 
 vi.mock('../../lib/api', async (original) => {
@@ -14,6 +15,7 @@ vi.mock('../../lib/api', async (original) => {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  simularMedios()
   vi.mocked(api.get).mockResolvedValue([])
 })
 
@@ -142,5 +144,43 @@ describe('panel del pedido', () => {
     await userEvent.click(segunda)
     const vistas = pestanas().getAllByRole('button', { name: /^Ver / })
     expect(vistas.map((b) => b.textContent)).toEqual(['Ana María Ruiz0056', 'Ana María Ruiz0057'])
+  })
+
+  it('al cerrar una pestaña que no está a la vista, el foco va al pedido que sí', async () => {
+    cargar([de('aaa111', 'Laura'), de('bbb222', 'Pedro')])
+    await abrir('Laura')
+    await abrir('Pedro')
+    await userEvent.click(pestanas().getByRole('button', { name: /^Cerrar .* de Laura/ }))
+    await waitFor(() => expect(within(panel()).getByRole('heading', { name: 'Pedro' })).toHaveFocus())
+  })
+
+  it('al cerrar la pestaña de un pedido sin tarjeta, el foco va a "Cerrados"', async () => {
+    cargar([de('aaa111', 'Laura')])
+    vi.mocked(api.patch).mockResolvedValueOnce(de('aaa111', 'Laura', { estado: 'cancelado' }))
+    await abrir('Laura')
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Cancelar pedido' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar pedido' }))
+    await waitFor(() => expect(panel()).toHaveTextContent('Cancelado'))
+    await userEvent.click(pestanas().getByRole('button', { name: /^Cerrar / }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Cerrados' })).toHaveFocus())
+  })
+
+  it.each([
+    ['angosta', [], true],
+    ['ancha', ['(min-width: 1280px)'], false],
+  ])('en pantalla %s, ¿el tablero queda fuera de alcance con el panel abierto?', async (_, medios, fuera) => {
+    simularMedios(medios)
+    cargar([de('aaa111', 'Laura')])
+    const tarjeta = await screen.findByRole('article')
+    expect(tarjeta.closest('[inert]')).toBeNull()
+    await abrir('Laura')
+    expect(tarjeta.closest('[inert]') !== null).toBe(fuera)
+  })
+
+  it('al corregir desde el panel, el formulario no queda dentro de la zona inerte', async () => {
+    cargar([de('aaa111', 'Laura', { origen: 'whatsapp' })])
+    await abrir('Laura')
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Corregir anotación' }))
+    expect(screen.getByRole('dialog').closest('[inert]')).toBeNull()
   })
 })

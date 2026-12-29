@@ -79,7 +79,7 @@ export function PanelPedidos({
   return (
     <aside
       aria-label="Pedidos abiertos"
-      className="fixed inset-x-0 top-0 bottom-20 z-encabezado flex flex-col bg-superficie-base md:left-20 md:bottom-0 xl:sticky xl:inset-auto xl:top-4 xl:z-auto xl:max-h-[calc(100vh-2rem)] xl:w-80 xl:shrink-0 xl:rounded-tarjeta xl:border xl:border-borde-sutil"
+      className="fixed inset-0 z-elevado flex flex-col bg-superficie-base pb-[calc(4rem+env(safe-area-inset-bottom))] md:left-20 md:pb-0 xl:sticky xl:inset-auto xl:top-4 xl:z-auto xl:max-h-[calc(100vh-2rem)] xl:w-80 xl:shrink-0 xl:rounded-tarjeta xl:border xl:border-borde-sutil"
     >
       <div
         role="group"
@@ -109,7 +109,7 @@ export function PanelPedidos({
                 type="button"
                 aria-label={`Cerrar ${deQuien}`}
                 onClick={() => onCerrar(p._id)}
-                className="flex min-h-boton w-8 shrink-0 cursor-pointer items-center justify-center rounded-boton text-texto-secundario outline-none focus-visible:shadow-foco"
+                className="flex min-h-boton w-boton shrink-0 cursor-pointer items-center justify-center rounded-boton text-texto-secundario outline-none focus-visible:shadow-foco"
               >
                 <X aria-hidden="true" size={16} />
               </button>
