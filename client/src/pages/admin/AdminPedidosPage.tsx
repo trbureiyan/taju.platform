@@ -10,7 +10,9 @@ import { AcuerdoDialog } from '../../components/admin/AcuerdoDialog'
 import { AnotarPedido } from '../../components/admin/AnotarPedido'
 import { TarjetaTaller } from '../../components/admin/TarjetaTaller'
 import { DetallePedido } from '../../components/admin/DetallePedido'
+import { PanelPedidos } from '../../components/admin/PanelPedidos'
 import { useAhora } from '../../hooks/useAhora'
+import { useMedia } from '../../hooks/useMedia'
 import { codigoPedido, normalizarPedido } from '../../lib/pedido'
 import {
   SIGUIENTE_ESTADO,
@@ -30,6 +32,9 @@ const ERROR_ACCION = 'No pudimos actualizar el pedido. Prueba de nuevo.'
 
 const AVISO_EN_CURSO = 'Estamos guardando otro cambio. Espera un momento y vuelve a intentarlo.'
 
+// mas pestañas no caben en el panel: al abrir otra sale la mas antigua
+const MAXIMO_ABIERTOS = 4
+
 const estaCerrado = (p: PedidoAdmin) => p.estado === 'entregado' || p.estado === 'cancelado'
 
 export function AdminPedidosPage() {
@@ -42,15 +47,22 @@ export function AdminPedidosPage() {
   const [corrigiendo, setCorrigiendo] = useState<PedidoAdmin | null>(null)
   const [confirmacion, setConfirmacion] = useState<Confirmacion | null>(null)
   const [filtro, setFiltro] = useState<Filtro>('todos')
+  const [abiertos, setAbiertos] = useState<string[]>([])
+  const [activoId, setActivoId] = useState<string | null>(null)
   // pagina de cerrados que toca pedir; null cuando ya no quedan
   const [paginaCerrados, setPaginaCerrados] = useState<number | null>(null)
   const [cargandoCerrados, setCargandoCerrados] = useState(false)
   const { avisar } = useSnackbar()
   const ahora = useAhora()
+  // desde xl el panel va al lado del tablero; por debajo lo tapa
+  const alLado = useMedia('(min-width: 1280px)')
   // tras un 403, lo que llegue de una carga anterior no vuelve a pintar datos
   const sinPermiso = useRef(false)
   // el pedido que acaba de cambiar: su tarjeta se vuelve a montar en otra columna y el foco se perderia
-  const reubicado = useRef<{ id: string; estado: EstadoPedido } | null>(null)
+  const reubicado = useRef<{ id: string; estado: EstadoPedido; enPanel: boolean } | null>(null)
+  // la accion en curso salio del panel: el foco vuelve a el, no a la tarjeta que en celular queda tapada
+  const desdePanel = useRef(false)
+  const tablero = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const movido = reubicado.current
@@ -60,6 +72,7 @@ export function AdminPedidosPage() {
     if (document.activeElement !== document.body) return
     const etapa = etapaDe(movido.estado)
     const destino =
+      (movido.enPanel ? document.querySelector<HTMLElement>(`[data-titulo-panel="${movido.id}"]`) : null) ??
       document.querySelector<HTMLElement>(`[data-pedido="${movido.id}"]`) ??
       document.getElementById(etapa ? `etapa-${etapa}` : 'cerrados')
     destino?.focus()
@@ -116,6 +129,7 @@ export function AdminPedidosPage() {
       setConfirmacion(null)
       setCorrigiendo(null)
       setPedidos([])
+      setAbiertos([])
       setPaginaCerrados(null)
       setError(SIN_PERMISO)
     }
@@ -151,9 +165,10 @@ export function AdminPedidosPage() {
       return
     }
     setActualizando(id)
+    const enPanel = desdePanel.current
     try {
       const actualizado = await accion()
-      reubicado.current = { id: actualizado._id, estado: actualizado.estado }
+      reubicado.current = { id: actualizado._id, estado: actualizado.estado, enPanel }
       reemplazarFila(actualizado)
       avisar(exito)
     } catch (err) {
@@ -196,6 +211,47 @@ export function AdminPedidosPage() {
     )
   }
 
+  function abrir(id: string) {
+    setAbiertos((ids) => (ids.includes(id) ? ids : [...ids, id].slice(-MAXIMO_ABIERTOS)))
+    setActivoId(id)
+  }
+
+  function cerrar(id: string) {
+    // un refresco puede haber retirado pedidos que aun tienen id aqui: esos no cuentan como pestaña
+    const quedan = abiertos.filter((a) => a !== id && pedidos.some((p) => p._id === a))
+    setAbiertos(quedan)
+    // el boton que se acaba de usar desaparece: el foco no puede quedar suelto
+    if (quedan.length === 0) {
+      // sin pestañas no hay panel: vuelve a la tarjeta, o a su columna si el pedido ya no esta a la vista
+      const estado = pedidos.find((p) => p._id === id)?.estado
+      const etapa = estado && etapaDe(estado)
+      setTimeout(() =>
+        (
+          document.querySelector<HTMLElement>(`[data-pedido="${id}"]`) ??
+          document.getElementById(etapa ? `etapa-${etapa}` : 'cerrados') ??
+          document.getElementById(`etapa-${ETAPAS[0].id}`)
+        )?.focus(),
+      )
+    } else if (id !== activo?._id) {
+      // al cerrar la activa, el panel enfoca solo al pasar a otra
+      setTimeout(() => document.querySelector<HTMLElement>('[data-titulo-panel]')?.focus())
+    }
+    if (id === activoId) setActivoId(quedan[quedan.length - 1] ?? null)
+  }
+
+  // las pestañas guardan ids: el panel siempre pinta la fila vigente, tambien despues de avanzar o refrescar
+  const enPanel = abiertos.flatMap((id) => pedidos.find((p) => p._id === id) ?? [])
+  const activo = enPanel.find((p) => p._id === activoId) ?? enPanel[enPanel.length - 1]
+
+  const tapado = Boolean(activo) && !alLado
+  // al angostar la ventana el tablero queda inerte con el foco quiza dentro: pasa al panel
+  useEffect(() => {
+    if (!tapado) return
+    const foco = document.activeElement
+    if (foco !== document.body && !tablero.current?.contains(foco)) return
+    document.querySelector<HTMLElement>('[data-titulo-panel]')?.focus()
+  }, [tapado])
+
   const cumple: Record<Filtro, (p: PedidoAdmin) => boolean> = {
     todos: () => true,
     atrasados: (p) => esAtrasado(p, ahora),
@@ -221,7 +277,9 @@ export function AdminPedidosPage() {
       : false
 
   return (
-    <section>
+    <section className="xl:flex xl:items-start xl:gap-3">
+      {/* tapado por el panel no debe recibir foco */}
+      <div ref={tablero} className="min-w-0 flex-1" inert={tapado}>
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
         <h1 className="mr-auto text-h2 font-semibold text-texto-principal">Gestión de pedidos</h1>
 
@@ -283,11 +341,17 @@ export function AdminPedidosPage() {
                         pedido={pedido}
                         ahora={ahora}
                         ocupado={actualizando === pedido._id}
-                        onContactar={() => marcarContacto(pedido)}
-                        onAvanzar={() => setConfirmacion({ tipo: 'avanzar', pedido })}
+                        abierto={activo?._id === pedido._id}
+                        onAbrir={() => abrir(pedido._id)}
+                        onContactar={() => {
+            desdePanel.current = false
+            void marcarContacto(pedido)
+          }}
+                        onAvanzar={() => {
+            desdePanel.current = false
+            setConfirmacion({ tipo: 'avanzar', pedido })
+          }}
                         onAcuerdo={() => setAcuerdoDe(pedido)}
-                        onCorregir={() => setCorrigiendo(pedido)}
-                        onCancelar={() => setConfirmacion({ tipo: 'cancelar', pedido })}
                       />
                     ))}
                     {deLaEtapa.length === 0 && <p className="px-1 pb-1 text-sm text-texto-secundario">Nada aquí.</p>}
@@ -328,6 +392,32 @@ export function AdminPedidosPage() {
             </section>
           )}
         </>
+      )}
+      </div>
+
+      {activo && (
+        <PanelPedidos
+          abiertos={enPanel}
+          activo={activo}
+          ahora={ahora}
+          ocupado={actualizando === activo._id}
+          onElegir={setActivoId}
+          onCerrar={cerrar}
+          onContactar={() => {
+            desdePanel.current = true
+            void marcarContacto(activo)
+          }}
+          onAvanzar={() => {
+            desdePanel.current = true
+            setConfirmacion({ tipo: 'avanzar', pedido: activo })
+          }}
+          onAcuerdo={() => setAcuerdoDe(activo)}
+          onCorregir={() => setCorrigiendo(activo)}
+          onCancelar={() => {
+            desdePanel.current = true
+            setConfirmacion({ tipo: 'cancelar', pedido: activo })
+          }}
+        />
       )}
 
       <AcuerdoDialog pedido={acuerdoDe} onCerrar={() => setAcuerdoDe(null)} onGuardado={reemplazarFila} />
